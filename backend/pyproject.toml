@@ -2,7 +2,7 @@
 name = "dolphine-api"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["fastapi>=0.115,<1", "uvicorn[standard]>=0.32,<1", "pydantic-settings>=2.6,<3", "sqlalchemy>=2.0,<2.1", "alembic>=1.14,<2", "psycopg[binary]>=3.2,<4", "supabase>=2.10,<3", "PyJWT[crypto]>=2.10,<3", "email-validator>=2.2,<3"]
+dependencies = ["fastapi>=0.115,<1", "uvicorn[standard]>=0.32,<1", "gunicorn>=23,<24", "pydantic-settings>=2.6,<3", "sqlalchemy>=2.0,<2.1", "alembic>=1.14,<2", "psycopg[binary]>=3.2,<4", "supabase>=2.10,<3", "PyJWT[crypto]>=2.10,<3", "email-validator>=2.2,<3", "openpyxl>=3.1,<4"]
 
 [dependency-groups]
 dev = ["pytest>=8,<10", "httpx>=0.28,<1", "ruff>=0.9,<1", "mypy>=1.14,<2"]
@@ -20,7 +20,7 @@ strict = true
 exclude = ["alembic/"]
 
 [[tool.mypy.overrides]]
-module = ["app.api.v1.phase2", "app.services.phase2", "app.models.phase2", "app.schemas.phase2"]
+module = ["app.api.v1.phase2", "app.services.phase2", "app.models.phase2", "app.schemas.phase2", "app.api.v1.phase3", "app.services.phase3", "app.schemas.phase3"]
 ignore_errors = true
 
 [tool.pytest.ini_options]

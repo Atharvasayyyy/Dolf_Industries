@@ -1,6 +1,7 @@
 :80 {
  root * /srv
  encode gzip
+ respond /health 200
  handle /api/* {
   reverse_proxy backend:8000
  }

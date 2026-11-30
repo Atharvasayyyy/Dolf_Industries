@@ -18,4 +18,11 @@
 - [x] T7 Cross-module permission-gated module workspaces
 - [x] T8 Migration, lint, type and regression verification
 
+Phase 3:
+- [x] T1 Accounts read-only derived views
+- [x] T2 Management and production dashboard services
+- [x] T3 CSV/XLSX exports with audit entries
+- [x] T4 Hardening and deployment configuration
+- [x] T5 Notifications/search and final regression verification
+
 Run available lint, typing, migration and test checks at every task boundary. Record environmental blockers honestly; never claim unexecuted acceptance checks passed.
