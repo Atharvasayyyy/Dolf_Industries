@@ -1,20 +1,27 @@
+import app.models.phase2  # noqa: F401 - register Phase 2 tables with Base.metadata
+
 from sqlalchemy import create_engine, pool
 
 from alembic import context
 from app.core.config import settings
+from app.models.entities import Base
+
+# Importing the model module registers every declarative table with the
+# metadata used by Alembic's autogenerate and drift checks.
+target_metadata = Base.metadata
 
 config = context.config
 
 
 def run_migrations() -> None:
     if context.is_offline_mode():
-        context.configure(url=settings.database_url, literal_binds=True)
+        context.configure(url=settings.database_url, literal_binds=True, target_metadata=target_metadata)
         with context.begin_transaction():
             context.run_migrations()
     else:
         engine = create_engine(settings.database_url, poolclass=pool.NullPool)
         with engine.connect() as connection:
-            context.configure(connection=connection)
+            context.configure(connection=connection, target_metadata=target_metadata)
             with context.begin_transaction():
                 context.run_migrations()
 

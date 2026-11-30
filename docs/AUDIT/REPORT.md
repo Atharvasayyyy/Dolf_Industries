@@ -15,7 +15,7 @@ Scope: Phase 1–3 implementation at commit `8a313a3`, plus the read-only Phase 
 | AUD-002 | High | Attachment request/download returns `storage_path` as `signed_url`; the frontend then performs `PUT` to that path. | `backend/app/api/v1/phase2.py:88,100`; `frontend/src/components/attachment-panel.tsx:12`. | Private Supabase Storage upload/download flow is not functional or verifiable. |
 | AUD-003 | High | Export coverage is incomplete and no export UI is wired. | Only `/exports/jobs`, `/exports/invoices`, `/exports/stock-transactions` exist; no stock-balance, audit-log, or purchase-order export and no export component. | Phase 3 export acceptance is not met. |
 | AUD-004 | High | Management/production dashboards and Phase 2 detail workflows are not integrated into dedicated screens. | `router.tsx` routes only the admin overview; Phase 2/Accounts use `future-page.tsx`; job detail tabs are disabled/unwired. | The system is not fully integrated end-to-end by subsystem. |
-| AUD-005 | Medium | Alembic drift checking is unavailable because `env.py` provides no `target_metadata`. | `alembic check` fails before comparison. | Schema drift cannot be detected in CI. |
+| AUD-005 | Medium | Alembic drift checking now reaches model comparison but reports model/schema drift (missing model indexes/unique constraints and a missing attachment job FK). | `alembic check` reports `remove_constraint`, `remove_index`, and `add_fk` operations. | Schema drift remains unresolved and must be reconciled before CI can be green. |
 | AUD-006 | Medium | Notification bell/dropdown and command palette are absent. | No matching frontend components; backend `/notifications` exists only as an API route. | UX acceptance items are missing. |
 | AUD-007 | High | Required Playwright E2E, axe accessibility, concurrency, and clean Docker acceptance evidence is absent. | No browser/concurrency suites in repository; Docker daemon unavailable in audit environment. | The requested verification level cannot be claimed. |
 | AUD-008 | Medium | Production dependency audit reports one high and two moderate advisories. | `npm audit --audit-level=high --omit=dev`: zod high; react-router moderate (upgrade paths are breaking). | Dependency hardening remains open. |
@@ -36,7 +36,7 @@ Scope: Phase 1–3 implementation at commit `8a313a3`, plus the read-only Phase 
 - Backend: `ruff check .` PASS; `mypy --config-file pyproject.toml app scripts` PASS; `pytest -q` PASS (11 tests).
 - Frontend: `npm run lint` PASS; `npm run typecheck` PASS; `npm test -- --run` PASS (1 test); `npm run build` PASS.
 - Database: disposable PostgreSQL database successfully upgraded, downgraded to base, and upgraded again.
-- Security/schema inspection: all business tables have row-level security enabled; expected indexes and unique constraints are present.
+- Security/schema inspection: all business tables have row-level security enabled; expected indexes and unique constraints are present in the database.
 - Audit-only regression: `pytest tests/audit/test_route_protection.py -q` FAIL (AUD-001).
 
 ## Phase B handoff

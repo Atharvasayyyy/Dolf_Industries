@@ -1,5 +1,6 @@
 """Phase A audit: this intentionally exposes unprotected routes before fixes."""
 from fastapi.routing import APIRoute
+
 from app.main import app
 
 def _routes():
