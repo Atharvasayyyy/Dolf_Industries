@@ -1,0 +1,15 @@
+export interface RecordRow { id: string; created_at: string; updated_at: string }
+export interface Permission extends RecordRow { module: string; action: string }
+export interface Role extends RecordRow { name: string; description: string | null; is_system: boolean; permission_ids: string[] }
+export interface User extends RecordRow { name: string; email: string; role_id: string; is_active: boolean }
+export interface Me extends User { role: Role; permissions: string[] }
+export interface Customer extends RecordRow { name: string; address: string | null; contact_person: string | null; phone: string | null; email: string | null }
+export type JobStatus = 'active' | 'hold' | 'completed' | 'cancelled';
+export interface JobInput { job_number: string; customer_id: string; po_number: string | null; po_date: string | null; po_value: string; delivery_date: string | null; delivery_terms: string | null; payment_terms: string | null; insurance_scope: string | null; penalty_clause: string | null; ld: string | null; ld_terms: string | null; notes: string | null }
+export interface Job extends RecordRow, JobInput { status: JobStatus; dispatched_at: string | null; delayed: boolean; customer_name: string }
+export interface Tag extends RecordRow { job_id: string; tag_number: string; item_description: string | null; quantity: string; item_rate: string }
+export interface Invoice extends RecordRow { job_id: string; invoice_number: string; invoice_date: string; amount: string; notes: string | null }
+export interface JobDetail extends Job { tags: Tag[]; invoices: Invoice[] }
+export interface Audit extends RecordRow { table_name: string; record_id: string; job_id: string | null; actor_id: string | null; action: string; before_data: Record<string, unknown> | null; after_data: Record<string, unknown> | null }
+export interface Page<T> { items: T[]; total: number; page: number; page_size: number }
+export interface Overview { total: number; active: number; hold: number; delayed: number; completed: number; active_order_value: string; recent_jobs: Job[] }
