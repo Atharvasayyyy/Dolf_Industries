@@ -1,0 +1,34 @@
+# ruff: noqa
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any, Literal
+from uuid import UUID
+from pydantic import BaseModel, ConfigDict, Field
+from app.schemas.admin import Page
+class S(BaseModel): model_config=ConfigDict(from_attributes=True, str_strip_whitespace=True, extra='forbid')
+class SupplierIn(S): name:str=Field(min_length=1); contact_person:str|None=None; phone:str|None=None; email:str|None=None; address:str|None=None
+class SupplierOut(SupplierIn): id:UUID; created_at:datetime; updated_at:datetime
+class MaterialIn(S): name:str=Field(min_length=1); specification:str=''; make:str=''; unit_of_measure:str=Field(min_length=1)
+class MaterialOut(MaterialIn): id:UUID; created_at:datetime; updated_at:datetime
+class POItemIn(S): material_id:UUID|None=None; item_description:str|None=None; quantity:Decimal=Field(gt=0); item_rate:Decimal=Field(ge=0)
+class POItemOut(POItemIn): id:UUID; purchase_order_id:UUID; created_at:datetime; updated_at:datetime
+class POIn(S): po_number:str=Field(min_length=1); po_date:date; supplier_id:UUID; job_id:UUID|None=None; delivery_date:date|None=None; delivery_terms:str|None=None; payment_terms:str|None=None; insurance_scope:str|None=None; test_certificate_required:bool=False; notes:str|None=None; items:list[POItemIn]=Field(default_factory=list)
+class POOut(S): id:UUID; po_number:str; po_date:date; supplier_id:UUID; job_id:UUID|None; delivery_date:date|None; delivery_terms:str|None; payment_terms:str|None; insurance_scope:str|None; test_certificate_required:bool; status:str; notes:str|None; created_at:datetime; updated_at:datetime; items:list[POItemOut]=Field(default_factory=list)
+class InwardIn(S): material_id:UUID; txn_date:date; received_qty:Decimal=Field(gt=0); accepted_qty:Decimal=Field(ge=0); rejected_qty:Decimal=Field(ge=0); rejection_reason:str|None=None; purchase_order_id:UUID|None=None; po_number_text:str|None=None; po_date:date|None=None; make:str|None=None; tc_available:bool=False; expiry_date:date|None=None; incoming_inspection:str|None=None; grn_number:str; job_id:UUID|None=None
+class OutwardIn(S): material_id:UUID; job_id:UUID; txn_date:date; issued_qty:Decimal=Field(gt=0); received_by:str=Field(min_length=1); issue_department:Literal['production','por','site']; balance_returned:bool=False
+class AdjustmentIn(S): material_id:UUID; txn_date:date; adjustment_qty:Decimal; reason:str=Field(min_length=1)
+class StockOut(S): id:UUID; txn_type:str; material_id:UUID; job_id:UUID|None; txn_date:date; accepted_qty:Decimal|None; issued_qty:Decimal|None; adjustment_qty:Decimal|None; grn_number:str|None; created_at:datetime; updated_at:datetime
+class BalanceOut(S): material_id:UUID; job_id:UUID|None; balance:Decimal
+class PlanIn(S): drawing_available:bool=False; drawing_received_date:date|None=None; all_materials_available:bool=False; material_remarks:str|None=None; planned_start_date:date|None=None; actual_start_date:date|None=None; manufacturing_days:Decimal|None=None; planned_completion_date:date|None=None; expected_completion_date:date|None=None; status:str='not_taken_up'; stage_days:dict[UUID,Decimal]=Field(default_factory=dict)
+class PlanOut(PlanIn): id:UUID; job_tag_id:UUID; created_at:datetime; updated_at:datetime
+class StageOut(S): id:UUID; job_tag_id:UUID; stage_template_id:UUID; planned_days:Decimal; status:str; completed_at:datetime|None; name:str|None=None; sequence:int|None=None
+class StageUpdate(S): status:Literal['pending','in_progress','done']; planned_days:Decimal|None=None
+class DailyUpdateIn(S): update_date:date; stage_template_id:UUID|None=None; manufacturing_team:str|None=None; current_status:str; progress_note:str|None=None; delay_reason:str|None=None; inspection_call_date:date|None=None; inspection_status:str|None=None
+class DailyUpdateOut(DailyUpdateIn): id:UUID; job_tag_id:UUID; created_at:datetime; updated_at:datetime
+class InspectionIn(S): inspection_type:Literal['nozzle_orientation','in_process','final']; call_raised_date:date; call_done_date:date|None=None; result:Literal['pending','passed','failed']='pending'; remarks:str|None=None; inspected_by:str|None=None
+class InspectionOut(InspectionIn): id:UUID; job_tag_id:UUID; created_at:datetime; updated_at:datetime
+class ClearanceOut(S): id:UUID; job_tag_id:UUID; cleared:bool; cleared_by:UUID|None; cleared_at:datetime|None; created_at:datetime; updated_at:datetime
+class AttachmentOut(S): id:UUID; entity_type:str; entity_id:UUID; job_id:UUID|None; file_name:str; storage_path:str; content_type:str; size_bytes:int; uploaded_by:UUID|None; created_at:datetime; updated_at:datetime
+class AttachmentRequest(S): entity_type:str; entity_id:UUID; job_id:UUID|None=None; file_name:str; content_type:str; size_bytes:int=Field(gt=0,le=20971520)
+class SignedUpload(S): attachment:AttachmentOut; signed_url:str
+class ProductionRollup(S): job_id:UUID; status:str; current_stage:str|None; material_consumed:Decimal; days_since_started:int|None

@@ -1,0 +1,98 @@
+# ruff: noqa
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+from uuid import UUID
+from sqlalchemy import func, select, text
+from sqlalchemy.orm import Session
+from app.core.errors import AppError
+from app.models.entities import Job, JobTag
+from app.models.phase2 import *
+from app.schemas import phase2 as s
+from app.services.admin import audit
+
+def list_rows(db:Session, model:type, q:str=''):
+    stmt=select(model)
+    if q and hasattr(model,'name'): stmt=stmt.where(model.name.ilike(f'%{q}%'))
+    return list(db.scalars(stmt.order_by(model.created_at.desc())))
+def save_supplier(db:Session,data:s.SupplierIn,uid:UUID|None=None):
+    row=db.get(Supplier,uid) if uid else Supplier();
+    for k,v in data.model_dump().items(): setattr(row,k,v)
+    db.add(row);db.flush();return row
+def save_material(db:Session,data:s.MaterialIn,uid:UUID|None=None):
+    row=db.get(Material,uid) if uid else Material();
+    for k,v in data.model_dump().items(): setattr(row,k,v)
+    db.add(row);db.flush();return row
+def save_po(db:Session,data:s.POIn,uid:UUID|None=None):
+    row=db.get(PurchaseOrder,uid) if uid else PurchaseOrder(status='open');
+    if row is None: raise AppError(404,'NOT_FOUND','Purchase order not found')
+    for k,v in data.model_dump(exclude={'items'}).items(): setattr(row,k,v)
+    db.add(row);db.flush()
+    if uid: db.query(PurchaseOrderItem).filter(PurchaseOrderItem.purchase_order_id==uid).delete(synchronize_session=False)
+    for item in data.items: db.add(PurchaseOrderItem(purchase_order_id=row.id,**item.model_dump()))
+    db.flush();return row
+def po_out(db:Session,row:PurchaseOrder): return s.POOut(**{k:getattr(row,k) for k in ('id','po_number','po_date','supplier_id','job_id','delivery_date','delivery_terms','payment_terms','insurance_scope','test_certificate_required','status','notes','created_at','updated_at')},items=[s.POItemOut.model_validate(x) for x in db.scalars(select(PurchaseOrderItem).where(PurchaseOrderItem.purchase_order_id==row.id))])
+def _job_ok(db:Session,job_id:UUID):
+    job=db.get(Job,job_id)
+    if not job or job.status=='cancelled': raise AppError(409,'INVALID_JOB','Job does not exist or is cancelled')
+    return job
+def inward(db:Session,data:s.InwardIn,actor:UUID|None=None):
+    if data.rejected_qty != data.received_qty-data.accepted_qty: raise AppError(422,'QUANTITY_MISMATCH','Rejected quantity must equal received minus accepted')
+    if data.rejected_qty>0 and not data.rejection_reason: raise AppError(422,'REJECTION_REASON_REQUIRED','Rejection reason is required')
+    if data.job_id:_job_ok(db,data.job_id)
+    row=StockTransaction(txn_type='inward',**data.model_dump());db.add(row);db.flush()
+    if data.purchase_order_id: derive_po_status(db,data.purchase_order_id)
+    return row
+def available(db:Session,material_id:UUID,job_id:UUID|None=None):
+    material = db.scalar(select(Material).where(Material.id == material_id).with_for_update())
+    if material is None:
+        raise AppError(404, 'NOT_FOUND', 'Material not found')
+    params={'m':material_id}; where='material_id=:m';
+    if job_id: where+=' AND (job_id=:j OR job_id IS NULL)';params['j']=job_id
+    return db.scalar(text(f"SELECT COALESCE(SUM(CASE WHEN txn_type='inward' THEN accepted_qty WHEN txn_type='outward' THEN -issued_qty ELSE adjustment_qty END),0) FROM stock_transactions WHERE {where}"),params) or Decimal(0)
+def outward(db:Session,data:s.OutwardIn,actor:UUID|None=None):
+    _job_ok(db,data.job_id); balance=available(db,data.material_id,data.job_id)
+    if balance<data.issued_qty: raise AppError(409,'INSUFFICIENT_STOCK',f'Available stock is {balance}')
+    row=StockTransaction(txn_type='outward',**data.model_dump());db.add(row);db.flush();return row
+def adjustment(db:Session,data:s.AdjustmentIn):
+    row=StockTransaction(txn_type='adjustment',**data.model_dump());db.add(row);db.flush();return row
+def derive_po_status(db:Session,po_id:UUID):
+    po=db.get(PurchaseOrder,po_id)
+    if not po:return
+    ordered=sum((x.quantity for x in db.scalars(select(PurchaseOrderItem).where(PurchaseOrderItem.purchase_order_id==po_id))),Decimal(0))
+    received=db.scalar(select(func.coalesce(func.sum(StockTransaction.accepted_qty),0)).where(StockTransaction.purchase_order_id==po_id,StockTransaction.txn_type=='inward')) or Decimal(0)
+    po.status='closed' if ordered and received>=ordered else 'partially_received' if received>0 else 'open';db.flush()
+def save_plan(db:Session,tag_id:UUID,data:s.PlanIn):
+    db.get(JobTag,tag_id) or (_ for _ in ()).throw(AppError(404,'NOT_FOUND','Tag not found'))
+    row=db.scalar(select(ProductionPlan).where(ProductionPlan.job_tag_id==tag_id)) or ProductionPlan(job_tag_id=tag_id)
+    vals=data.model_dump(exclude={'stage_days'}); 
+    if vals.get('planned_start_date') and vals.get('manufacturing_days') and not vals.get('expected_completion_date'): vals['expected_completion_date']=vals['planned_start_date']+timedelta(days=float(vals['manufacturing_days']))
+    for k,v in vals.items(): setattr(row,k,v)
+    db.add(row);db.flush()
+    templates=list(db.scalars(select(ProductionStageTemplate).where(ProductionStageTemplate.is_active).order_by(ProductionStageTemplate.sequence)))
+    for t in templates:
+        stage=db.scalar(select(ProductionTagStage).where(ProductionTagStage.job_tag_id==tag_id,ProductionTagStage.stage_template_id==t.id))
+        if not stage: db.add(ProductionTagStage(job_tag_id=tag_id,stage_template_id=t.id,planned_days=data.stage_days.get(t.id,Decimal(1)),status='pending'))
+        elif t.id in data.stage_days: stage.planned_days=data.stage_days[t.id]
+    db.flush();return row
+def update_stage(db:Session,tag_id:UUID,stage_id:UUID,data:s.StageUpdate):
+    row=db.scalar(select(ProductionTagStage).where(ProductionTagStage.job_tag_id==tag_id,ProductionTagStage.stage_template_id==stage_id))
+    if not row: raise AppError(404,'NOT_FOUND','Stage not found')
+    if data.planned_days is not None:row.planned_days=data.planned_days
+    row.status=data.status;row.completed_at=datetime.now(timezone.utc) if data.status=='done' else None;db.flush();return row
+def daily_update(db:Session,tag_id:UUID,data:s.DailyUpdateIn):
+    if data.current_status=='delayed' and not data.delay_reason:raise AppError(422,'DELAY_REASON_REQUIRED','Delay reason is required')
+    row=ProductionUpdate(job_tag_id=tag_id,**data.model_dump());db.add(row)
+    plan=db.scalar(select(ProductionPlan).where(ProductionPlan.job_tag_id==tag_id))
+    if plan and data.current_status in ('in_production','started') and not plan.actual_start_date:plan.actual_start_date=data.update_date;plan.status='in_production'
+    db.flush();return row
+def inspection(db:Session,tag_id:UUID,data:s.InspectionIn,uid:UUID|None=None):
+    row=db.get(QualityInspection,uid) if uid else QualityInspection(job_tag_id=tag_id)
+    for k,v in data.model_dump().items():setattr(row,k,v)
+    db.add(row);db.flush();return row
+def clearance(db:Session,tag_id:UUID,actor:UUID):
+    if not db.scalar(select(QualityInspection.id).where(QualityInspection.job_tag_id==tag_id,QualityInspection.inspection_type=='final',QualityInspection.result=='passed')):raise AppError(409,'FINAL_INSPECTION_REQUIRED','A passed final inspection is required')
+    row=db.scalar(select(FinalClearance).where(FinalClearance.job_tag_id==tag_id)) or FinalClearance(job_tag_id=tag_id)
+    row.cleared=True;row.cleared_by=actor;row.cleared_at=datetime.now(timezone.utc);db.add(row);db.flush();return row
+ALLOWED_TYPES={'application/pdf','image/png','image/jpeg','image/webp','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}
+def validate_attachment(data:s.AttachmentRequest):
+    if data.content_type not in ALLOWED_TYPES:raise AppError(422,'UNSUPPORTED_FILE','Unsupported file type')

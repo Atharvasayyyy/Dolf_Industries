@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.responses import Response
 
-from app.api.v1 import access, audit, customers, dashboard, invoices, jobs
+from app.api.v1 import access, audit, customers, dashboard, invoices, jobs, phase2
 from app.core.config import settings
 from app.core.errors import install_errors
 from app.core.logging import configure_logging
@@ -42,5 +42,5 @@ def health() -> Message:
     return Message(message="ok")
 
 
-for router in (access.router, customers.router, jobs.router, invoices.router, audit.router, dashboard.router):
+for router in (access.router, customers.router, jobs.router, invoices.router, audit.router, dashboard.router, phase2.router):
     app.include_router(router, prefix="/api/v1")
