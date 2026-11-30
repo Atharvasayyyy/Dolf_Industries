@@ -85,6 +85,19 @@ def daily_update(db:Session,tag_id:UUID,data:s.DailyUpdateIn):
     plan=db.scalar(select(ProductionPlan).where(ProductionPlan.job_tag_id==tag_id))
     if plan and data.current_status in ('in_production','started') and not plan.actual_start_date:plan.actual_start_date=data.update_date;plan.status='in_production'
     db.flush();return row
+def production_rollups(db:Session):
+    jobs=list(db.scalars(select(Job).order_by(Job.created_at.desc())))
+    result=[]
+    for job in jobs:
+        tags=list(db.scalars(select(JobTag).where(JobTag.job_id==job.id,~JobTag.is_deleted)))
+        plans=[db.scalar(select(ProductionPlan).where(ProductionPlan.job_tag_id==t.id)) for t in tags]
+        statuses=[p.status for p in plans if p]
+        status='in_production' if 'in_production' in statuses else 'planned' if 'planned' in statuses else 'completed' if statuses and all(x=='completed' for x in statuses) else 'not_taken_up'
+        stage=db.scalar(select(ProductionStageTemplate.name).join(ProductionTagStage,ProductionTagStage.stage_template_id==ProductionStageTemplate.id).where(ProductionTagStage.job_tag_id.in_([t.id for t in tags]),ProductionTagStage.status=='in_progress').limit(1)) if tags else None
+        consumed=db.scalar(select(func.coalesce(func.sum(StockTransaction.issued_qty),0)).where(StockTransaction.job_id==job.id,StockTransaction.txn_type=='outward')) or Decimal(0)
+        started=[p.actual_start_date for p in plans if p and p.actual_start_date]
+        result.append(s.ProductionRollup(job_id=job.id,status=status,current_stage=stage,material_consumed=consumed,days_since_started=(date.today()-min(started)).days if started else None))
+    return result
 def inspection(db:Session,tag_id:UUID,data:s.InspectionIn,uid:UUID|None=None):
     row=db.get(QualityInspection,uid) if uid else QualityInspection(job_tag_id=tag_id)
     for k,v in data.model_dump().items():setattr(row,k,v)

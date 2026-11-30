@@ -54,6 +54,17 @@ def stock(db:DB):
 def job_materials(job_id:UUID,db:DB):return list(db.scalars(__import__('sqlalchemy').select(StockTransaction).where(StockTransaction.job_id==job_id,StockTransaction.txn_type=='outward').order_by(StockTransaction.txn_date.desc())))
 @router.get('/production/stages',response_model=list[dict],dependencies=[Depends(permit('production','view'))])
 def stage_templates(db:DB):return list(db.execute(__import__('sqlalchemy').select(ProductionStageTemplate).order_by(ProductionStageTemplate.sequence)).mappings())
+@router.post('/production/stages',response_model=s.StageTemplateOut,status_code=201,dependencies=[Depends(permit('production','create'))])
+def stage_template_create(data:s.StageTemplateIn,db:DB):
+    row=ProductionStageTemplate(**data.model_dump());db.add(row);db.flush();return row
+@router.put('/production/stages/{uid}',response_model=s.StageTemplateOut,dependencies=[Depends(permit('production','edit'))])
+def stage_template_update(uid:UUID,data:s.StageTemplateIn,db:DB):
+    row=db.get(ProductionStageTemplate,uid)
+    if not row: raise __import__('app.core.errors',fromlist=['AppError']).AppError(404,'NOT_FOUND','Stage template not found')
+    for k,v in data.model_dump().items():setattr(row,k,v)
+    db.flush();return row
+@router.get('/production/jobs',response_model=list[s.ProductionRollup],dependencies=[Depends(permit('production','view'))])
+def production_jobs(db:DB):return svc.production_rollups(db)
 @router.get('/production/tags/{tag_id}/plan',response_model=s.PlanOut|None,dependencies=[Depends(permit('production','view'))])
 def plan_get(tag_id:UUID,db:DB):return db.scalar(__import__('sqlalchemy').select(ProductionPlan).where(ProductionPlan.job_tag_id==tag_id))
 @router.put('/production/tags/{tag_id}/plan',response_model=s.PlanOut,dependencies=[Depends(permit('production','edit'))])
@@ -82,3 +93,8 @@ def attachment_delete(uid:UUID,db:DB):
     row=db.get(Attachment,uid)
     if not row: raise __import__('app.core.errors',fromlist=['AppError']).AppError(404,'NOT_FOUND','Attachment not found')
     db.delete(row);return {'message':'Attachment deleted'}
+@router.get('/attachments/{uid}/download',dependencies=[Depends(permit('attachments','view'))])
+def attachment_download(uid:UUID,db:DB):
+    row=db.get(Attachment,uid)
+    if not row: raise __import__('app.core.errors',fromlist=['AppError']).AppError(404,'NOT_FOUND','Attachment not found')
+    return {'signed_url':row.storage_path,'expires_in':3600}
