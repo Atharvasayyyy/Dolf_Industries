@@ -1,0 +1,10 @@
+# Assumptions and source gaps
+
+The ten supplied assumptions apply: one company; one dynamic role per user; tag-based production in later phases; dispatch separate from completion; ledger stock in later phases; configurable future stages; read-only future accounts; Sales is a role; duplicate delivery fields consolidated; English/INR/Asia/Kolkata.
+
+1. The supplied workspace was completely empty. In particular, the asserted source `docs/001_foundation_and_admin.sql` was absent. The initial SQL is reconstructed from the supplied Phase 1 field lists and constraints. It is not a transcription of the missing source and must be reconciled if that source becomes available.
+2. Customers, invoices and tags use `is_deleted` for reversible removal and preserving history. Customer removal is blocked while referenced by a non-deleted job. A tag-reference registry provides the integration hook for later phases.
+3. Until production tags gain stages in Phase 2, an explicit admin-managed job status is authoritative. Dispatch never changes status automatically.
+4. `ld` is text because no type or calculation was specified. Delivery and commercial terms are text. `dispatched_at` is a timestamp; order dates are dates.
+5. Global invoice listing is provided alongside job-scoped invoice writes. Profile password changes use authenticated Supabase session APIs.
+6. Local application containers use Supabase Cloud Auth and PostgreSQL configured by environment. An optional local PostgreSQL service supports migrations and tests, but does not emulate Supabase Auth.
