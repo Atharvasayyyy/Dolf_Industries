@@ -3,6 +3,7 @@ from fastapi.routing import APIRoute
 
 from app.main import app
 
+
 def _routes():
     for included in app.routes:
         router = getattr(included, 'original_router', None)

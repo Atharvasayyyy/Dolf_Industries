@@ -1,7 +1,6 @@
-import app.models.phase2  # noqa: F401 - register Phase 2 tables with Base.metadata
-
 from sqlalchemy import create_engine, pool
 
+import app.models.phase2  # noqa: F401 - register Phase 2 tables with Base.metadata
 from alembic import context
 from app.core.config import settings
 from app.models.entities import Base
