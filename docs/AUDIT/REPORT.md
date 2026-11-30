@@ -41,6 +41,6 @@ Scope: Phase 1–3 implementation at commit `8a313a3`, plus the read-only Phase 
 
 ## Phase B handoff
 
-Phase A is complete and the findings above are the required handoff. Fixes must be made in separate `AUDIT-<id>` commits and re-run against the disposable database. Until the High findings and the required E2E evidence are resolved, the product must not be described as verified.
+Phase A is complete. Phase B has started in separate audit commits: `AUDIT-001-005` adds the missing `/auth/me` permission dependency and registers all model metadata with Alembic. The route-protection regression now passes; `alembic check` correctly reaches comparison but still reports unresolved schema/model drift. AUD-002, AUD-003, AUD-004 and AUD-007 remain open, so the product must not be described as verified.
 
 See [ROUTES.md](ROUTES.md), [INTEGRATION_MATRIX.md](INTEGRATION_MATRIX.md), [RUNBOOK.md](RUNBOOK.md), and [BACKLOG.md](BACKLOG.md) for the route-level evidence, workflow mapping, repeatable commands, and prioritized remediation list.
