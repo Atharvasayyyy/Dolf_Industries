@@ -15,7 +15,7 @@ export const navigation = [
   { path: '/stores', title: 'Stores', module: 'stores', icon: Boxes, future: true },
   { path: '/production', title: 'Production', module: 'production', icon: Factory, future: true },
   { path: '/quality', title: 'Quality', module: 'quality', icon: ClipboardCheck, future: true },
-  { path: '/accounts', title: 'Accounts', module: 'accounts', icon: Activity, future: true },
+  { path: '/accounts', title: 'Accounts', module: 'accounts', icon: Activity },
   { path: '/users', title: 'Users', module: 'users', icon: Users },
   { path: '/roles', title: 'Roles & permissions', module: 'roles', icon: ShieldCheck },
   { path: '/audit', title: 'Audit log', module: 'audit', icon: Settings2 },
