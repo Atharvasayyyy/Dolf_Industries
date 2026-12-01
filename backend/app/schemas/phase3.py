@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict
 
 class S(BaseModel): model_config=ConfigDict(from_attributes=True)
 class AccountJob(S):
-    id:UUID; job_number:str; customer_name:str; po_value:Decimal; payment_terms:str|None; invoiced_total:Decimal; invoice_count:int; balance_not_invoiced:Decimal; status:str; delivery_date:date|None
+    id:UUID; job_number:str; customer_name:str; po_number:str|None=None; po_value:Decimal; payment_terms:str|None; invoiced_total:Decimal; invoice_count:int; balance_not_invoiced:Decimal; status:str; delivery_date:date|None
 class AccountInvoice(S):
     id:UUID; invoice_number:str; invoice_date:date; amount:Decimal; job_number:str; customer_name:str; job_id:UUID
 class AccountsSummary(S): total_po_value:Decimal; total_invoiced:Decimal; total_not_invoiced:Decimal

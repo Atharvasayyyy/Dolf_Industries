@@ -21,7 +21,7 @@ def account_jobs(db:Session,q:str='',customer_id=None,status=None,date_from=None
         if date_to and (not job.delivery_date or job.delivery_date>date_to):continue
         total=db.scalar(select(func.coalesce(func.sum(Invoice.amount),0)).where(Invoice.job_id==job.id,~Invoice.is_deleted)) or Decimal(0)
         count=db.scalar(select(func.count()).select_from(Invoice).where(Invoice.job_id==job.id,~Invoice.is_deleted)) or 0
-        rows.append(s.AccountJob(id=job.id,job_number=job.job_number,customer_name=customer.name,po_value=job.po_value,payment_terms=job.payment_terms,invoiced_total=total,invoice_count=count,balance_not_invoiced=max(job.po_value-total,Decimal(0)),status=job.status,delivery_date=job.delivery_date))
+        rows.append(s.AccountJob(id=job.id,job_number=job.job_number,customer_name=customer.name,po_number=job.po_number,po_value=job.po_value,payment_terms=job.payment_terms,invoiced_total=total,invoice_count=count,balance_not_invoiced=max(job.po_value-total,Decimal(0)),status=job.status,delivery_date=job.delivery_date))
     return rows
 def account_invoices(db:Session,q:str='',customer_id=None,date_from=None,date_to=None):
     stmt=select(Invoice,Job,Customer).join(Job,Job.id==Invoice.job_id).join(Customer,Customer.id==Job.customer_id).where(~Invoice.is_deleted)
