@@ -52,8 +52,8 @@ def stock(db:DB):
     return list(db.execute(text('SELECT material_id, NULLIF(job_id,\'00000000-0000-0000-0000-000000000000\') AS job_id, balance FROM v_stock_balance WHERE balance <> 0')).mappings())
 @router.get('/jobs/{job_id}/materials',response_model=list[s.StockOut],dependencies=[Depends(permit('stores','view'))])
 def job_materials(job_id:UUID,db:DB):return list(db.scalars(__import__('sqlalchemy').select(StockTransaction).where(StockTransaction.job_id==job_id,StockTransaction.txn_type=='outward').order_by(StockTransaction.txn_date.desc())))
-@router.get('/production/stages',response_model=list[dict],dependencies=[Depends(permit('production','view'))])
-def stage_templates(db:DB):return list(db.execute(__import__('sqlalchemy').select(ProductionStageTemplate).order_by(ProductionStageTemplate.sequence)).mappings())
+@router.get('/production/stages',response_model=list[s.StageTemplateOut],dependencies=[Depends(permit('production','view'))])
+def stage_templates(db:DB):return list(db.scalars(__import__('sqlalchemy').select(ProductionStageTemplate).order_by(ProductionStageTemplate.sequence)))
 @router.post('/production/stages',response_model=s.StageTemplateOut,status_code=201,dependencies=[Depends(permit('production','create'))])
 def stage_template_create(data:s.StageTemplateIn,db:DB):
     row=ProductionStageTemplate(**data.model_dump());db.add(row);db.flush();return row
