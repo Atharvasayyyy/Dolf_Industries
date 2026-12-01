@@ -6,14 +6,18 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 from app.schemas.admin import Page
 class S(BaseModel): model_config=ConfigDict(from_attributes=True, str_strip_whitespace=True, extra='forbid')
-class SupplierIn(S): name:str=Field(min_length=1); contact_person:str|None=None; phone:str|None=None; email:str|None=None; address:str|None=None
+class SupplierIn(S): name:str=Field(min_length=1); contact_person:str|None=None; phone:str|None=None; email:str|None=None; address:str|None=None; is_active:bool=True
 class SupplierOut(SupplierIn): id:UUID; created_at:datetime; updated_at:datetime
-class MaterialIn(S): name:str=Field(min_length=1); specification:str=''; make:str=''; unit_of_measure:str=Field(min_length=1)
+class MaterialIn(S): name:str=Field(min_length=1); specification:str=''; make:str=''; unit_of_measure:str=Field(min_length=1); default_rate:Decimal=Field(ge=0, default=Decimal(0))
 class MaterialOut(MaterialIn): id:UUID; created_at:datetime; updated_at:datetime
 class POItemIn(S): material_id:UUID|None=None; item_description:str|None=None; quantity:Decimal=Field(gt=0); item_rate:Decimal=Field(ge=0)
-class POItemOut(POItemIn): id:UUID; purchase_order_id:UUID; created_at:datetime; updated_at:datetime
+class POItemOut(POItemIn):
+    id:UUID; purchase_order_id:UUID; created_at:datetime; updated_at:datetime
+    received_qty:Decimal = Decimal(0); pending_qty:Decimal = Decimal(0); total_amount:Decimal = Decimal(0)
 class POIn(S): po_number:str=Field(min_length=1); po_date:date; supplier_id:UUID; job_id:UUID|None=None; delivery_date:date|None=None; delivery_terms:str|None=None; payment_terms:str|None=None; insurance_scope:str|None=None; test_certificate_required:bool=False; notes:str|None=None; items:list[POItemIn]=Field(default_factory=list)
-class POOut(S): id:UUID; po_number:str; po_date:date; supplier_id:UUID; job_id:UUID|None; delivery_date:date|None; delivery_terms:str|None; payment_terms:str|None; insurance_scope:str|None; test_certificate_required:bool; status:str; notes:str|None; created_at:datetime; updated_at:datetime; items:list[POItemOut]=Field(default_factory=list)
+class POOut(S):
+    id:UUID; po_number:str; po_date:date; supplier_id:UUID; job_id:UUID|None; delivery_date:date|None; delivery_terms:str|None; payment_terms:str|None; insurance_scope:str|None; test_certificate_required:bool; status:str; notes:str|None; created_at:datetime; updated_at:datetime
+    supplier_name:str|None=None; job_number:str|None=None; total_amount:Decimal=Decimal(0); received_amount:Decimal=Decimal(0); pending_amount:Decimal=Decimal(0); items:list[POItemOut]=Field(default_factory=list)
 class InwardIn(S): material_id:UUID; txn_date:date; received_qty:Decimal=Field(gt=0); accepted_qty:Decimal=Field(ge=0); rejected_qty:Decimal=Field(ge=0); rejection_reason:str|None=None; purchase_order_id:UUID|None=None; po_number_text:str|None=None; po_date:date|None=None; make:str|None=None; tc_available:bool=False; expiry_date:date|None=None; incoming_inspection:str|None=None; grn_number:str; job_id:UUID|None=None
 class OutwardIn(S): material_id:UUID; job_id:UUID; txn_date:date; issued_qty:Decimal=Field(gt=0); received_by:str=Field(min_length=1); issue_department:Literal['production','por','site']; balance_returned:bool=False
 class AdjustmentIn(S): material_id:UUID; txn_date:date; adjustment_qty:Decimal; reason:str=Field(min_length=1)
