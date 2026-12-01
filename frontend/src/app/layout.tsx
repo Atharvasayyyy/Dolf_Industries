@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, ArrowLeftToLine, Boxes, Building2, ChevronRight, ClipboardCheck, Factory, FileText, Gauge, HardHat, LogOut, Menu, Moon, PackageCheck, Search, Settings2, ShieldCheck, Sun, Users, Waves } from 'lucide-react';
+import { Activity, ArrowLeftToLine, Bell, Boxes, Building2, ChevronRight, ClipboardCheck, Download, Factory, FileText, Gauge, HardHat, LogOut, Menu, Moon, PackageCheck, Search, Settings2, ShieldCheck, Sun, Users, Waves } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { usePermissions } from '../hooks/usePermissions';
 import { supabase } from '../lib/supabase';
@@ -16,6 +16,8 @@ export const navigation = [
   { path: '/production', title: 'Production', module: 'production', icon: Factory, future: true },
   { path: '/quality', title: 'Quality', module: 'quality', icon: ClipboardCheck, future: true },
   { path: '/accounts', title: 'Accounts', module: 'accounts', icon: Activity },
+  { path: '/notifications', title: 'Notifications', module: 'dashboard', icon: Bell },
+  { path: '/exports', title: 'Exports', module: 'jobs', icon: Download },
   { path: '/users', title: 'Users', module: 'users', icon: Users },
   { path: '/roles', title: 'Roles & permissions', module: 'roles', icon: ShieldCheck },
   { path: '/audit', title: 'Audit log', module: 'audit', icon: Settings2 },

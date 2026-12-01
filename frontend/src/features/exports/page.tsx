@@ -1,0 +1,14 @@
+import { useState } from 'react';
+import { Download, FileSpreadsheet } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
+import { PageHeader } from '../../components/page-header';
+import { Button } from '../../components/ui/button';
+
+async function download(path:string,filename:string){
+  const session=await supabase?.auth.getSession(); const response=await fetch(`${import.meta.env.VITE_API_URL||'/api/v1'}${path}`,{headers:session?.data.session?{Authorization:`Bearer ${session.data.session.access_token}`}:{}});
+  if(!response.ok)throw new Error(`Export failed (${response.status})`); const blob=await response.blob(); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=filename; a.click(); URL.revokeObjectURL(url);
+}
+export default function Exports(){
+  const [q,setQ]=useState(''); const [busy,setBusy]=useState(''); const [error,setError]=useState(''); const run=async(path:string,name:string)=>{setBusy(name);setError('');try{await download(`${path}${q?`?q=${encodeURIComponent(q)}`:''}`,name)}catch(e){setError(e instanceof Error?e.message:'Export failed')}finally{setBusy('')}};
+  return <><PageHeader title="Export centre" subtitle="Download permitted operational data"><div/></PageHeader><div className="panel p-5 max-w-3xl"><label className="field max-w-md"><span>Search filter (jobs and invoices)</span><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Job number, invoice, client"/></label><div className="grid md:grid-cols-3 gap-4 mt-6"><div className="border border-[var(--line)] rounded-xl p-4"><FileSpreadsheet className="text-teal-700"/><h3 className="mt-3">Jobs</h3><p className="muted text-sm mt-1">CSV export of job financial records.</p><Button className="mt-4" onClick={()=>void run('/exports/jobs','jobs.csv')} disabled={!!busy}>{busy==='jobs.csv'?<span>Preparing…</span>:<><Download size={15}/>Download</>}</Button></div><div className="border border-[var(--line)] rounded-xl p-4"><FileSpreadsheet className="text-teal-700"/><h3 className="mt-3">Invoices</h3><p className="muted text-sm mt-1">CSV export of invoice records.</p><Button className="mt-4" onClick={()=>void run('/exports/invoices','invoices.csv')} disabled={!!busy}>{busy==='invoices.csv'?<span>Preparing…</span>:<><Download size={15}/>Download</>}</Button></div><div className="border border-[var(--line)] rounded-xl p-4"><FileSpreadsheet className="text-teal-700"/><h3 className="mt-3">Stock transactions</h3><p className="muted text-sm mt-1">CSV export of the stock ledger.</p><Button className="mt-4" onClick={()=>void run('/exports/stock-transactions','stock-transactions.csv')} disabled={!!busy}>{busy==='stock-transactions.csv'?<span>Preparing…</span>:<><Download size={15}/>Download</>}</Button></div></div>{error&&<p role="alert" className="field-error mt-5">{error}</p>}</div></>;
+}

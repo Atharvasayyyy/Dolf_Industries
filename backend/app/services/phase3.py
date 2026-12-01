@@ -48,9 +48,10 @@ def production(db:Session):
     return s.ProductionDashboard(not_taken_up=m.not_taken_up.jobs,in_progress=progress,completed=completed,last_month_completed_dispatched=[x for x in completed if x.delivery_date and prev<=x.delivery_date<first],this_month_completed=[x for x in completed if x.delivery_date and x.delivery_date>=first],stage_distribution=[])
 def notifications(db:Session):
     today=datetime.now(ZoneInfo('Asia/Kolkata')).date(); items=[]
-    for job in db.scalars(select(Job).where(Job.status.not_in(['completed','cancelled']))):
-        if is_delayed(job):items.append(s.Notification(id=str(job.id)+'-delay',kind='delayed',title='Delayed job',message=f'{job.job_number} is delayed',href=f'/jobs/{job.id}',created_at=job.updated_at))
-        if job.delivery_date and 0<=(job.delivery_date-today).days<=7:items.append(s.Notification(id=str(job.id)+'-due',kind='due',title='Job due soon',message=f'{job.job_number} is due within 7 days',href=f'/jobs/{job.id}',created_at=job.updated_at))
+    for job,customer in db.execute(select(Job,Customer).join(Customer,Customer.id==Job.customer_id).where(Job.status.not_in(['completed','cancelled']))):
+        common={'job_number':job.job_number,'customer_name':customer.name,'delivery_date':job.delivery_date}
+        if is_delayed(job):items.append(s.Notification(id=str(job.id)+'-delay',kind='delayed',title='Delayed job',message=f'{job.job_number} is delayed',href=f'/jobs/{job.id}',created_at=job.updated_at,**common))
+        if job.delivery_date and 0<=(job.delivery_date-today).days<=7:items.append(s.Notification(id=str(job.id)+'-due',kind='due',title='Job due soon',message=f'{job.job_number} is due within 7 days',href=f'/jobs/{job.id}',created_at=job.updated_at,**common))
     for material_id,balance in db.execute(select(StockTransaction.material_id,func.sum(func.coalesce(StockTransaction.accepted_qty,0)-func.coalesce(StockTransaction.issued_qty,0)).label('b')).group_by(StockTransaction.material_id)):
         if balance<=0:items.append(s.Notification(id=str(material_id)+'-stock',kind='stock',title='Stock depleted',message='A material has reached zero stock',href='/stores',created_at=datetime.now(ZoneInfo('Asia/Kolkata'))))
     return items
