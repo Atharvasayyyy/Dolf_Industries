@@ -21,9 +21,10 @@ from app.models.entities import (
     Role,
     RolePermission,
 )
+from app.models.phase2 import ProductionPlan
 from app.repositories import admin as repo
 from app.schemas import admin as s
-from app.utils.filtering import today_india
+from app.utils.filtering import month_range, today_india
 
 
 def audit(db: Session, table: str, uid: UUID, action: str, actor: UUID,
@@ -183,6 +184,12 @@ def editable(db: Session, uid: UUID) -> Job:
 def save_job(db: Session, data: s.JobIn, uid: UUID | None = None) -> Job:
     repo.get(db, Customer, data.customer_id, lock=True)
     job = editable(db, uid) if uid else Job()
+    if uid is not None and not data.job_number:
+        raise AppError(422, "JOB_NUMBER_REQUIRED", "Job number is required when editing a job")
+    if uid is None and not data.job_number:
+        existing = db.scalars(select(Job.job_number)).all()
+        numeric = [int(value) for value in existing if str(value).isdigit()]
+        data = data.model_copy(update={"job_number": str(max(numeric, default=0) + 1)})
     for key, value in data.model_dump(exclude={"tags"}).items():
         setattr(job, key, value)
     db.add(job)
@@ -281,6 +288,18 @@ def overview(db: Session) -> s.Overview:
     delayed = db.scalar(select(func.count()).select_from(Job).where(repo.delayed_clause())) or 0
     amount = db.scalar(select(func.coalesce(func.sum(Job.po_value), 0)).where(Job.status.in_(["active", "hold"])))
     recent = db.scalars(select(Job).order_by(Job.created_at.desc()).limit(10)).all()
+    today = today_india()
+    this_start = month_range(today, 0)[0]
+    next_start = month_range(today, 1)[0]
+    next_end = month_range(today, 2)[0]
+    due_this = db.scalar(select(func.count()).select_from(Job).where(Job.delivery_date >= this_start, Job.delivery_date < next_start)) or 0
+    due_next = db.scalar(select(func.count()).select_from(Job).where(Job.delivery_date >= next_start, Job.delivery_date < next_end)) or 0
+    due_later = db.scalar(select(func.count()).select_from(Job).where(Job.delivery_date >= next_end)) or 0
+    planned = db.scalar(select(func.count(func.distinct(ProductionPlan.job_tag_id))).where(ProductionPlan.planned_start_date.is_not(None), ProductionPlan.actual_start_date.is_(None))) or 0
+    in_production = db.scalar(select(func.count(func.distinct(ProductionPlan.job_tag_id))).where(ProductionPlan.actual_start_date.is_not(None), ProductionPlan.status.not_in(["completed", "cancelled"]))) or 0
+    not_taken = max(counts.get("active", 0) - planned - in_production, 0)
     return s.Overview(total=sum(counts.values()), active=counts.get("active", 0), hold=counts.get("hold", 0),
                       delayed=delayed, completed=counts.get("completed", 0), active_order_value=amount or Decimal(0),
+                      due_this_month=due_this, due_next_month=due_next, due_after_next_month=due_later,
+                      not_taken_up=not_taken, planned=planned, in_production=in_production,
                       recent_jobs=[job_out(db, job) for job in recent])

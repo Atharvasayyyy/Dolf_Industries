@@ -111,7 +111,7 @@ class InvoiceOut(InvoiceIn, RecordOut):
 
 
 class JobIn(Schema):
-    job_number: Name
+    job_number: str | None = None
     customer_id: UUID
     po_number: str | None = None
     po_date: date | None = None
@@ -165,6 +165,12 @@ class Overview(Schema):
     delayed: int
     completed: int
     active_order_value: Decimal
+    due_this_month: int = 0
+    due_next_month: int = 0
+    due_after_next_month: int = 0
+    not_taken_up: int = 0
+    planned: int = 0
+    in_production: int = 0
     recent_jobs: list[JobOut]
 
 

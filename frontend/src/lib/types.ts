@@ -12,7 +12,7 @@ export interface Invoice extends RecordRow { job_id: string; invoice_number: str
 export interface JobDetail extends Job { tags: Tag[]; invoices: Invoice[] }
 export interface Audit extends RecordRow { table_name: string; record_id: string; job_id: string | null; actor_id: string | null; action: string; before_data: Record<string, unknown> | null; after_data: Record<string, unknown> | null }
 export interface Page<T> { items: T[]; total: number; page: number; page_size: number }
-export interface Overview { total: number; active: number; hold: number; delayed: number; completed: number; active_order_value: string; recent_jobs: Job[] }
+export interface Overview { total: number; active: number; hold: number; delayed: number; completed: number; active_order_value: string; due_this_month: number; due_next_month: number; due_after_next_month: number; not_taken_up: number; planned: number; in_production: number; recent_jobs: Job[] }
 export interface Attachment extends RecordRow { entity_type: string; entity_id: string; job_id: string | null; file_name: string; storage_path: string; content_type: string; size_bytes: number; uploaded_by: string | null }
 export interface AccountJob { id:string; job_number:string; customer_name:string; po_value:string; payment_terms:string|null; invoiced_total:string; invoice_count:number; balance_not_invoiced:string; status:JobStatus; delivery_date:string|null }
 export interface AccountInvoice { id:string; invoice_number:string; invoice_date:string; amount:string; job_number:string; customer_name:string; job_id:string }
