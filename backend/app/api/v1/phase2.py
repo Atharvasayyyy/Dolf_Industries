@@ -83,6 +83,8 @@ def inspection_create(tag_id:UUID,data:s.InspectionIn,db:DB):return svc.inspecti
 def inspection_update(tag_id:UUID,uid:UUID,data:s.InspectionIn,db:DB):return svc.inspection(db,tag_id,data,uid)
 @router.post('/quality/tags/{tag_id}/clearance',response_model=s.ClearanceOut,dependencies=[Depends(permit('quality','approve'))])
 def quality_clear(tag_id:UUID,db:DB,user:User):return svc.clearance(db,tag_id,user.profile.id)
+@router.get('/quality/tags/{tag_id}/clearance',response_model=s.ClearanceOut|None,dependencies=[Depends(permit('quality','view'))])
+def quality_clearance_status(tag_id:UUID,db:DB):return db.scalar(__import__('sqlalchemy').select(FinalClearance).where(FinalClearance.job_tag_id==tag_id))
 @router.post('/attachments/request',response_model=s.SignedUpload,dependencies=[Depends(permit('attachments','create'))])
 def attachment_request(data:s.AttachmentRequest,db:DB,user:User):
     svc.validate_attachment(data); path=f"{data.entity_type}/{data.entity_id}/{uuid4()}-{data.file_name}"; row=Attachment(entity_type=data.entity_type,entity_id=data.entity_id,job_id=data.job_id,file_name=data.file_name,storage_path=path,content_type=data.content_type,size_bytes=data.size_bytes,uploaded_by=user.profile.id);db.add(row);db.flush();return {'attachment':row,'signed_url':path}

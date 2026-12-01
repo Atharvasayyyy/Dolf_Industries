@@ -29,3 +29,4 @@ export interface ProductionStage { id:string; job_tag_id:string; stage_template_
 export interface StageTemplate extends RecordRow { name:string; sequence:number; is_active:boolean }
 export interface ProductionUpdate extends RecordRow { job_tag_id:string; update_date:string; stage_template_id:string|null; manufacturing_team:string|null; current_status:string; progress_note:string|null; delay_reason:string|null; inspection_call_date:string|null; inspection_status:string|null }
 export interface Inspection extends RecordRow { job_tag_id:string; inspection_type:string; call_raised_date:string; call_done_date:string|null; result:string; remarks:string|null; inspected_by:string|null }
+export interface Clearance extends RecordRow { job_tag_id:string; cleared:boolean; cleared_by:string|null; cleared_at:string|null }
