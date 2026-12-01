@@ -5,7 +5,7 @@ Scope: Phase 1–3 implementation at commit `8a313a3`, plus the read-only Phase 
 
 ## Executive verdict
 
-**NOT READY FOR PRODUCTION / NOT VERIFIED.** The repository builds and the existing backend/frontend unit checks pass, but the requested acceptance bar is not met. The audit found one direct route-guard failure, incomplete end-to-end integration across Phase 2/3 workflows, an attachment storage contract that returns a path rather than a usable signed URL, incomplete exports and dashboards, and missing browser/accessibility/concurrency evidence. No application-code fixes were made during Phase A.
+**NOT READY FOR PRODUCTION / NOT VERIFIED.** The repository builds and the live Supabase/Postgres smoke test now authenticates a Super Admin and returns 200 for the core API groups, but the requested acceptance bar is not met. The audit found incomplete end-to-end integration across Phase 2/3 workflows, an attachment storage contract that returns a path rather than a usable signed URL, incomplete exports and dashboards, and missing browser/accessibility/concurrency evidence. The production-stage serialization defect found in the live run was fixed in `AUDIT-010` and reverified with a 200 response.
 
 ## Findings
 
@@ -19,6 +19,7 @@ Scope: Phase 1–3 implementation at commit `8a313a3`, plus the read-only Phase 
 | AUD-006 | Medium | Notification bell/dropdown and command palette are absent. | No matching frontend components; backend `/notifications` exists only as an API route. | UX acceptance items are missing. |
 | AUD-007 | High | Required Playwright E2E, axe accessibility, concurrency, and clean Docker acceptance evidence is absent. | No browser/concurrency suites in repository; Docker daemon unavailable in audit environment. | The requested verification level cannot be claimed. |
 | AUD-008 | Medium | Production dependency audit reports one high and two moderate advisories. | `npm audit --audit-level=high --omit=dev`: zod high; react-router moderate (upgrade paths are breaking). | Dependency hardening remains open. |
+| AUD-010 | High → Fixed | `/production/stages` attempted to serialize a SQLAlchemy ORM object inside a mapping. | Live request previously returned 500; `194a45c` changes the endpoint to return `StageTemplateOut` models; live request now returns 200 with 8 templates. | Closed for this endpoint; broader Phase 2 integration remains open. |
 
 ## Acceptance checklist
 
@@ -42,5 +43,9 @@ Scope: Phase 1–3 implementation at commit `8a313a3`, plus the read-only Phase 
 ## Phase B handoff
 
 Phase A is complete. Phase B has started in separate audit commits: `AUDIT-001-005` adds the missing `/auth/me` permission dependency and registers all model metadata with Alembic. The route-protection regression now passes; `alembic check` correctly reaches comparison but still reports unresolved schema/model drift. AUD-002, AUD-003, AUD-004 and AUD-007 remain open, so the product must not be described as verified.
+
+## Live connected-environment smoke test
+
+On 2026-12-01, the configured Supabase project accepted a temporary Super Admin test account and the account was used to obtain a real access token. Authenticated GET smoke tests returned 200 for users, roles, permissions, customers, jobs, invoices, suppliers, materials, purchase orders, stores, production jobs, accounts, dashboards, notifications, and the three implemented export endpoints. Frontend lint, typecheck, Vitest, and production build also passed. This is smoke evidence only; it does not replace the required scenario, concurrency, accessibility, or full E2E suites.
 
 See [ROUTES.md](ROUTES.md), [INTEGRATION_MATRIX.md](INTEGRATION_MATRIX.md), [RUNBOOK.md](RUNBOOK.md), and [BACKLOG.md](BACKLOG.md) for the route-level evidence, workflow mapping, repeatable commands, and prioritized remediation list.
