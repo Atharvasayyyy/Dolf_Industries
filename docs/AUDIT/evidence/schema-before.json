@@ -1,0 +1,582 @@
+{
+  "catalogue": [
+    {
+      "module": "accounts",
+      "action": "approve"
+    },
+    {
+      "module": "accounts",
+      "action": "create"
+    },
+    {
+      "module": "accounts",
+      "action": "delete"
+    },
+    {
+      "module": "accounts",
+      "action": "edit"
+    },
+    {
+      "module": "accounts",
+      "action": "export"
+    },
+    {
+      "module": "accounts",
+      "action": "view"
+    },
+    {
+      "module": "attachments",
+      "action": "approve"
+    },
+    {
+      "module": "attachments",
+      "action": "create"
+    },
+    {
+      "module": "attachments",
+      "action": "delete"
+    },
+    {
+      "module": "attachments",
+      "action": "edit"
+    },
+    {
+      "module": "attachments",
+      "action": "export"
+    },
+    {
+      "module": "attachments",
+      "action": "view"
+    },
+    {
+      "module": "audit",
+      "action": "approve"
+    },
+    {
+      "module": "audit",
+      "action": "create"
+    },
+    {
+      "module": "audit",
+      "action": "delete"
+    },
+    {
+      "module": "audit",
+      "action": "edit"
+    },
+    {
+      "module": "audit",
+      "action": "export"
+    },
+    {
+      "module": "audit",
+      "action": "view"
+    },
+    {
+      "module": "customers",
+      "action": "approve"
+    },
+    {
+      "module": "customers",
+      "action": "create"
+    },
+    {
+      "module": "customers",
+      "action": "delete"
+    },
+    {
+      "module": "customers",
+      "action": "edit"
+    },
+    {
+      "module": "customers",
+      "action": "export"
+    },
+    {
+      "module": "customers",
+      "action": "view"
+    },
+    {
+      "module": "dashboard",
+      "action": "approve"
+    },
+    {
+      "module": "dashboard",
+      "action": "create"
+    },
+    {
+      "module": "dashboard",
+      "action": "delete"
+    },
+    {
+      "module": "dashboard",
+      "action": "edit"
+    },
+    {
+      "module": "dashboard",
+      "action": "export"
+    },
+    {
+      "module": "dashboard",
+      "action": "view"
+    },
+    {
+      "module": "invoices",
+      "action": "approve"
+    },
+    {
+      "module": "invoices",
+      "action": "create"
+    },
+    {
+      "module": "invoices",
+      "action": "delete"
+    },
+    {
+      "module": "invoices",
+      "action": "edit"
+    },
+    {
+      "module": "invoices",
+      "action": "export"
+    },
+    {
+      "module": "invoices",
+      "action": "view"
+    },
+    {
+      "module": "jobs",
+      "action": "approve"
+    },
+    {
+      "module": "jobs",
+      "action": "create"
+    },
+    {
+      "module": "jobs",
+      "action": "delete"
+    },
+    {
+      "module": "jobs",
+      "action": "edit"
+    },
+    {
+      "module": "jobs",
+      "action": "export"
+    },
+    {
+      "module": "jobs",
+      "action": "view"
+    },
+    {
+      "module": "permissions",
+      "action": "approve"
+    },
+    {
+      "module": "permissions",
+      "action": "create"
+    },
+    {
+      "module": "permissions",
+      "action": "delete"
+    },
+    {
+      "module": "permissions",
+      "action": "edit"
+    },
+    {
+      "module": "permissions",
+      "action": "export"
+    },
+    {
+      "module": "permissions",
+      "action": "view"
+    },
+    {
+      "module": "procurement",
+      "action": "approve"
+    },
+    {
+      "module": "procurement",
+      "action": "create"
+    },
+    {
+      "module": "procurement",
+      "action": "delete"
+    },
+    {
+      "module": "procurement",
+      "action": "edit"
+    },
+    {
+      "module": "procurement",
+      "action": "export"
+    },
+    {
+      "module": "procurement",
+      "action": "view"
+    },
+    {
+      "module": "production",
+      "action": "approve"
+    },
+    {
+      "module": "production",
+      "action": "create"
+    },
+    {
+      "module": "production",
+      "action": "delete"
+    },
+    {
+      "module": "production",
+      "action": "edit"
+    },
+    {
+      "module": "production",
+      "action": "export"
+    },
+    {
+      "module": "production",
+      "action": "view"
+    },
+    {
+      "module": "quality",
+      "action": "approve"
+    },
+    {
+      "module": "quality",
+      "action": "create"
+    },
+    {
+      "module": "quality",
+      "action": "delete"
+    },
+    {
+      "module": "quality",
+      "action": "edit"
+    },
+    {
+      "module": "quality",
+      "action": "export"
+    },
+    {
+      "module": "quality",
+      "action": "view"
+    },
+    {
+      "module": "roles",
+      "action": "approve"
+    },
+    {
+      "module": "roles",
+      "action": "create"
+    },
+    {
+      "module": "roles",
+      "action": "delete"
+    },
+    {
+      "module": "roles",
+      "action": "edit"
+    },
+    {
+      "module": "roles",
+      "action": "export"
+    },
+    {
+      "module": "roles",
+      "action": "view"
+    },
+    {
+      "module": "stores",
+      "action": "approve"
+    },
+    {
+      "module": "stores",
+      "action": "create"
+    },
+    {
+      "module": "stores",
+      "action": "delete"
+    },
+    {
+      "module": "stores",
+      "action": "edit"
+    },
+    {
+      "module": "stores",
+      "action": "export"
+    },
+    {
+      "module": "stores",
+      "action": "view"
+    },
+    {
+      "module": "users",
+      "action": "approve"
+    },
+    {
+      "module": "users",
+      "action": "create"
+    },
+    {
+      "module": "users",
+      "action": "delete"
+    },
+    {
+      "module": "users",
+      "action": "edit"
+    },
+    {
+      "module": "users",
+      "action": "export"
+    },
+    {
+      "module": "users",
+      "action": "view"
+    }
+  ],
+  "constraints": [
+    {
+      "table_name": "profiles",
+      "contype": "f",
+      "definition": "FOREIGN KEY (role_id) REFERENCES roles(id)"
+    },
+    {
+      "table_name": "profiles",
+      "contype": "p",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table_name": "profiles",
+      "contype": "u",
+      "definition": "UNIQUE (email)"
+    },
+    {
+      "table_name": "role_permissions",
+      "contype": "f",
+      "definition": "FOREIGN KEY (permission_id) REFERENCES permissions(id)"
+    },
+    {
+      "table_name": "role_permissions",
+      "contype": "f",
+      "definition": "FOREIGN KEY (role_id) REFERENCES roles(id)"
+    },
+    {
+      "table_name": "role_permissions",
+      "contype": "p",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table_name": "role_permissions",
+      "contype": "u",
+      "definition": "UNIQUE (role_id, permission_id)"
+    },
+    {
+      "table_name": "roles",
+      "contype": "p",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table_name": "roles",
+      "contype": "u",
+      "definition": "UNIQUE (name)"
+    }
+  ],
+  "indexes": [
+    {
+      "tablename": "profiles",
+      "indexdef": "CREATE UNIQUE INDEX profiles_email_key ON public.profiles USING btree (email)"
+    },
+    {
+      "tablename": "profiles",
+      "indexdef": "CREATE UNIQUE INDEX profiles_pkey ON public.profiles USING btree (id)"
+    },
+    {
+      "tablename": "role_permissions",
+      "indexdef": "CREATE UNIQUE INDEX role_permissions_pkey ON public.role_permissions USING btree (id)"
+    },
+    {
+      "tablename": "role_permissions",
+      "indexdef": "CREATE UNIQUE INDEX role_permissions_role_id_permission_id_key ON public.role_permissions USING btree (role_id, permission_id)"
+    },
+    {
+      "tablename": "roles",
+      "indexdef": "CREATE UNIQUE INDEX roles_name_key ON public.roles USING btree (name)"
+    },
+    {
+      "tablename": "roles",
+      "indexdef": "CREATE UNIQUE INDEX roles_pkey ON public.roles USING btree (id)"
+    }
+  ],
+  "rls": [
+    {
+      "relname": "audit_logs",
+      "relrowsecurity": true
+    },
+    {
+      "relname": "permissions",
+      "relrowsecurity": true
+    },
+    {
+      "relname": "profiles",
+      "relrowsecurity": true
+    },
+    {
+      "relname": "role_permissions",
+      "relrowsecurity": true
+    },
+    {
+      "relname": "roles",
+      "relrowsecurity": true
+    }
+  ],
+  "policies": [
+    {
+      "tablename": "audit_logs",
+      "policyname": "read_permission",
+      "cmd": "SELECT",
+      "qual": "has_permission('audit'::text, 'view'::text)",
+      "with_check": null
+    },
+    {
+      "tablename": "permissions",
+      "policyname": "read_permission",
+      "cmd": "SELECT",
+      "qual": "has_permission('permissions'::text, 'view'::text)",
+      "with_check": null
+    },
+    {
+      "tablename": "profiles",
+      "policyname": "read_permission",
+      "cmd": "SELECT",
+      "qual": "has_permission('users'::text, 'view'::text)",
+      "with_check": null
+    },
+    {
+      "tablename": "role_permissions",
+      "policyname": "read_permission",
+      "cmd": "SELECT",
+      "qual": "has_permission('roles'::text, 'view'::text)",
+      "with_check": null
+    },
+    {
+      "tablename": "roles",
+      "policyname": "read_permission",
+      "cmd": "SELECT",
+      "qual": "has_permission('roles'::text, 'view'::text)",
+      "with_check": null
+    }
+  ],
+  "triggers": [
+    {
+      "event_object_table": "audit_logs",
+      "trigger_name": "immutable_audit",
+      "event_manipulation": "DELETE",
+      "action_statement": "EXECUTE FUNCTION reject_audit_mutation()"
+    },
+    {
+      "event_object_table": "audit_logs",
+      "trigger_name": "immutable_audit",
+      "event_manipulation": "UPDATE",
+      "action_statement": "EXECUTE FUNCTION reject_audit_mutation()"
+    },
+    {
+      "event_object_table": "profiles",
+      "trigger_name": "audited",
+      "event_manipulation": "DELETE",
+      "action_statement": "EXECUTE FUNCTION audit_write()"
+    },
+    {
+      "event_object_table": "profiles",
+      "trigger_name": "audited",
+      "event_manipulation": "INSERT",
+      "action_statement": "EXECUTE FUNCTION audit_write()"
+    },
+    {
+      "event_object_table": "profiles",
+      "trigger_name": "audited",
+      "event_manipulation": "UPDATE",
+      "action_statement": "EXECUTE FUNCTION audit_write()"
+    },
+    {
+      "event_object_table": "profiles",
+      "trigger_name": "updated_at",
+      "event_manipulation": "UPDATE",
+      "action_statement": "EXECUTE FUNCTION set_updated_at()"
+    },
+    {
+      "event_object_table": "role_permissions",
+      "trigger_name": "audited",
+      "event_manipulation": "DELETE",
+      "action_statement": "EXECUTE FUNCTION audit_write()"
+    },
+    {
+      "event_object_table": "role_permissions",
+      "trigger_name": "audited",
+      "event_manipulation": "INSERT",
+      "action_statement": "EXECUTE FUNCTION audit_write()"
+    },
+    {
+      "event_object_table": "role_permissions",
+      "trigger_name": "audited",
+      "event_manipulation": "UPDATE",
+      "action_statement": "EXECUTE FUNCTION audit_write()"
+    },
+    {
+      "event_object_table": "role_permissions",
+      "trigger_name": "updated_at",
+      "event_manipulation": "UPDATE",
+      "action_statement": "EXECUTE FUNCTION set_updated_at()"
+    },
+    {
+      "event_object_table": "roles",
+      "trigger_name": "audited",
+      "event_manipulation": "DELETE",
+      "action_statement": "EXECUTE FUNCTION audit_write()"
+    },
+    {
+      "event_object_table": "roles",
+      "trigger_name": "audited",
+      "event_manipulation": "INSERT",
+      "action_statement": "EXECUTE FUNCTION audit_write()"
+    },
+    {
+      "event_object_table": "roles",
+      "trigger_name": "audited",
+      "event_manipulation": "UPDATE",
+      "action_statement": "EXECUTE FUNCTION audit_write()"
+    },
+    {
+      "event_object_table": "roles",
+      "trigger_name": "updated_at",
+      "event_manipulation": "UPDATE",
+      "action_statement": "EXECUTE FUNCTION set_updated_at()"
+    }
+  ],
+  "function": [
+    {
+      "proname": "current_app_user",
+      "prosecdef": false,
+      "proconfig": null,
+      "definition": "CREATE OR REPLACE FUNCTION public.current_app_user()\n RETURNS uuid\n LANGUAGE sql\n STABLE\nAS $function$\n SELECT COALESCE(NULLIF(current_setting('app.current_user_id', true), ''),\n NULLIF(current_setting('request.jwt.claim.sub', true), ''),\n (NULLIF(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub'))::uuid\n$function$\n"
+    },
+    {
+      "proname": "has_permission",
+      "prosecdef": true,
+      "proconfig": [
+        "search_path=public"
+      ],
+      "definition": "CREATE OR REPLACE FUNCTION public.has_permission(mod text, act text)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\n SELECT EXISTS (SELECT 1 FROM profiles p JOIN role_permissions rp ON rp.role_id=p.role_id\n JOIN permissions x ON x.id=rp.permission_id WHERE p.id=current_app_user() AND p.is_active AND x.module=mod AND x.action=act)\n$function$\n"
+    }
+  ],
+  "system_role": [
+    {
+      "name": "Super Admin",
+      "is_system": true,
+      "grants": 84,
+      "catalogue": 84
+    }
+  ]
+}
