@@ -1,0 +1,23 @@
+.rbac-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.rbac-message { padding:12px 14px; background:var(--accent-soft); color:var(--danger); border-radius:10px; font-size:13px; line-height:1.6; }
+.rbac-help { font-size:12px; color:var(--muted); line-height:1.6; }
+.rbac-form { display:grid; gap:18px; margin-top:24px; }
+.rbac-password { display:flex; gap:8px; align-items:center; }
+.rbac-password input { flex:1; min-width:0; }
+.rbac-password .btn { flex-shrink:0; }
+.rbac-lock { display:inline-flex; align-items:center; gap:6px; color:var(--muted); font-size:12px; }
+.modal:has(.permission-matrix) { width:min(1040px,calc(100% - 32px)); }
+.permission-matrix { display:grid; gap:14px; }
+.permission-matrix h3 { font-size:15px; }
+.matrix-scroll { overflow:auto; max-height:38dvh; min-height:180px; border:1px solid var(--line); border-radius:12px; }
+.matrix-scroll table { min-width:700px; font-size:12px; }
+.matrix-scroll thead th { position:sticky; top:0; z-index:2; background:var(--surface-2); text-align:center; }
+.matrix-scroll th,.matrix-scroll td { padding:6px 10px; text-align:center; }
+.matrix-scroll th:first-child { position:sticky; left:0; z-index:1; background:var(--surface); text-align:left; min-width:150px; }
+.matrix-scroll thead th:first-child { z-index:3; background:var(--surface-2); }
+.matrix-check { display:grid; place-items:center; min-height:34px; min-width:34px; }
+.matrix-check input { cursor:pointer; }.matrix-check input:disabled { cursor:not-allowed; }
+.matrix-scroll input:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.rbac-form > .form-grid { align-items:start; }
+.rbac-audit-diff { white-space:pre-wrap; overflow-wrap:anywhere; background:var(--surface-2); border-radius:10px; padding:14px; font:12px/1.7 monospace; max-height:320px; overflow:auto; }
+@media(max-width:640px) { .modal:has(.permission-matrix) { width:calc(100% - 24px); }.matrix-scroll { max-height:42dvh; }.permission-matrix .card-title-row { gap:12px; } }

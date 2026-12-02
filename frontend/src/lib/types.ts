@@ -1,7 +1,7 @@
 export interface RecordRow { id: string; created_at: string; updated_at: string }
 export interface Permission extends RecordRow { module: string; action: string }
-export interface Role extends RecordRow { name: string; description: string | null; is_system: boolean; permission_ids: string[] }
-export interface User extends RecordRow { name: string; email: string; role_id: string; is_active: boolean }
+export interface Role extends RecordRow { name: string; description: string | null; is_system: boolean; permission_ids: string[]; assigned_user_count?:number }
+export interface User extends RecordRow { name: string; email: string; role_id: string; is_active: boolean; role_name?:string|null; is_super_admin?:boolean; is_last_active_super_admin?:boolean }
 export interface Me extends User { role: Role; permissions: string[] }
 export interface Customer extends RecordRow { name: string; address: string | null; contact_person: string | null; phone: string | null; email: string | null }
 export type JobStatus = 'active' | 'hold' | 'completed' | 'cancelled';
