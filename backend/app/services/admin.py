@@ -379,12 +379,8 @@ def editable(db: Session, uid: UUID) -> Job:
 def save_job(db: Session, data: s.JobIn, uid: UUID | None = None) -> Job:
     repo.get(db, Customer, data.customer_id, lock=True)
     job = editable(db, uid) if uid else Job()
-    if uid is not None and not data.job_number:
-        raise AppError(422, "JOB_NUMBER_REQUIRED", "Job number is required when editing a job")
-    if uid is None and not data.job_number:
-        existing = db.scalars(select(Job.job_number)).all()
-        numeric = [int(value) for value in existing if str(value).isdigit()]
-        data = data.model_copy(update={"job_number": str(max(numeric, default=0) + 1)})
+    if not data.job_number or not data.job_number.strip():
+        raise AppError(422, "JOB_NUMBER_REQUIRED", "Job Number is required")
     for key, value in data.model_dump(exclude={"tags"}).items():
         setattr(job, key, value)
     db.add(job)

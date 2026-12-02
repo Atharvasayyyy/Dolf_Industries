@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Annotated, Any, Generic, Literal, TypeVar
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
 
 Name = Annotated[str, StringConstraints(min_length=1, max_length=200, strip_whitespace=True)]
 Money = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
@@ -115,7 +115,14 @@ class InvoiceOut(InvoiceIn, RecordOut):
 
 
 class JobIn(Schema):
-    job_number: str | None = None
+    job_number: str = Field(default='',validate_default=True)
+
+    @field_validator('job_number',mode='before')
+    @classmethod
+    def manual_job_number(cls, value: object) -> str:
+        if not isinstance(value,str) or not value.strip():
+            raise ValueError('Job Number is required')
+        return value.strip()
     customer_id: UUID
     po_number: str | None = None
     po_date: date | None = None
