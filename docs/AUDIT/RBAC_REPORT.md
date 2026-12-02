@@ -60,6 +60,7 @@ Baseline: frontend **55 passed**; backend **32 passed, 1 skipped** on disposable
 | RBAC-008 | High | 403 does not refresh permissions; inactive profile leaves a workspace error; ungated module actions visible | No shared 403 invalidation; incomplete Can/usePermissions coverage. Update session refresh and every action/tab/route affordance | Open |
 | RBAC-009 | Medium | 43 dead catalogue codes; DELETE tag uses edit; account export UI uses jobs/invoices export instead of accounts.export | Route/permission semantics drift. Correct supported actions; document intentionally unused required Cartesian-product entries | Open |
 | RBAC-010 | Medium | No audit diff UI; password reset lacks non-secret before/after; denied RBAC actions disappear on rollback | Incomplete explicit event metadata and audit presentation. Add safe event diffs and durable denial logging | Open |
+| RBAC-011 | High | Real isolated GoTrue login succeeds with ES256, but `/auth/me` returns 401 when a legacy JWT secret is also configured | `verify_token` forces HS256 whenever the legacy secret is nonempty. Select only trusted HS256 or asymmetric JWKS algorithms without algorithm confusion | Open — reproduced by all three real Auth setup failures |
 
 ## Boundaries and contradictions
 

@@ -23,12 +23,15 @@ def jwks_client() -> jwt.PyJWKClient:
 
 def verify_token(token: str) -> UUID:
     try:
-        if settings.supabase_jwt_secret:
+        algorithm = jwt.get_unverified_header(token).get('alg')
+        if algorithm == 'HS256' and settings.supabase_jwt_secret:
             key: Any = settings.supabase_jwt_secret
             algorithms = ["HS256"]
-        else:
+        elif algorithm in {'ES256','RS256'}:
             key = jwks_client().get_signing_key_from_jwt(token).key
-            algorithms = ["ES256", "RS256"]
+            algorithms = [algorithm]
+        else:
+            raise jwt.InvalidAlgorithmError('Unsupported token signing algorithm')
         claims = jwt.decode(token, key, algorithms=algorithms, audience=settings.jwt_audience,
                             issuer=f"{settings.supabase_url}/auth/v1", options={"require": ["exp", "sub", "aud", "iss"]})
         return UUID(claims["sub"])
