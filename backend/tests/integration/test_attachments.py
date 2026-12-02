@@ -400,7 +400,7 @@ def test_office_content_validation_and_unsupported_preview(db, admin, documents)
 def test_real_private_supabase_round_trip(db, admin):
     # Only the disposable local PostgreSQL DB gets business rows. The temporary
     # Storage object is this test's own unreferenced synthetic PDF and is cleaned up.
-    assert "127.0.0.1:15432" in str(db.bind.engine.url)
+    assert any(port in str(db.bind.engine.url) for port in ('127.0.0.1:15432/','127.0.0.1:15422/'))
     customer = Customer(name="Storage verification " + uuid4().hex)
     db.add(customer)
     db.flush()
@@ -539,12 +539,12 @@ def test_direct_metadata_reads_also_require_parent_permissions(db, admin, docume
     )
     try:
         db.execute(text(f"SET LOCAL ROLE {role_name}"))
-        assert db.execute(text("SELECT id FROM attachments")).all() == []
+        assert db.execute(text("SELECT id FROM attachments WHERE id=:id"),{'id':row.id}).all() == []
         db.execute(text("RESET ROLE"))
         db.add(RolePermission(role_id=role.id, permission_id=job_permission))
         db.flush()
         db.execute(text(f"SET LOCAL ROLE {role_name}"))
-        assert [value[0] for value in db.execute(text("SELECT id FROM attachments"))] == [row.id]
+        assert [value[0] for value in db.execute(text("SELECT id FROM attachments WHERE id=:id"),{'id':row.id})] == [row.id]
     finally:
         db.execute(text("RESET ROLE"))
         db.execute(

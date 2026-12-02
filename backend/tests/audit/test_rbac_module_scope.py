@@ -4,8 +4,8 @@ from uuid import uuid4
 import pytest
 
 from app.models.entities import Customer, Job, JobTag
-from tests.audit.test_rbac_security import headers, staff
 from tests.audit.test_rbac_security import client as client
+from tests.audit.test_rbac_security import headers, staff
 
 pytestmark = pytest.mark.integration
 

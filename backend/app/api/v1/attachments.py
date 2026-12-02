@@ -1,3 +1,4 @@
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -18,13 +19,13 @@ router = APIRouter(prefix="/attachments", tags=["attachments"])
     response_model=s.UploadTicket,
     dependencies=[Depends(permit("attachments", "create"))],
 )
-def request_upload(data: s.AttachmentRequest, db: DB, user: User, response: Response):
+def request_upload(data: s.AttachmentRequest, db: DB, user: User, response: Response) -> s.UploadTicket:
     response.headers["Cache-Control"] = "no-store"
     return svc.request_upload(db, user, data)
 
 
 @router.get("/contexts", dependencies=[Depends(permit("attachments", "view"))])
-def contexts(job_id: UUID, db: DB, user: User):
+def contexts(job_id: UUID, db: DB, user: User) -> list[dict[str, Any]]:
     return svc.contexts(db, user, job_id)
 
 
@@ -33,7 +34,7 @@ def contexts(job_id: UUID, db: DB, user: User):
 )
 def attachments(
     entity_type: s.EntityType, entity_id: UUID, db: DB, user: User, include_archived: bool = False
-):
+) -> list[s.AttachmentOut]:
     return svc.list_attachments(db, user, entity_type, entity_id, include_archived)
 
 
@@ -42,7 +43,7 @@ def attachments(
     response_model=s.AttachmentOut,
     dependencies=[Depends(permit("attachments", "create"))],
 )
-async def upload_content(uid: UUID, request: Request, db: DB, user: User):
+async def upload_content(uid: UUID, request: Request, db: DB, user: User) -> s.AttachmentOut:
     row, _ = svc.get_attachment(db, user, uid, "create")
     if row.uploaded_by != user.profile.id:
         raise AppError(403, "FORBIDDEN", "Only the uploader may complete this upload")
@@ -64,7 +65,7 @@ async def upload_content(uid: UUID, request: Request, db: DB, user: User):
     response_model=s.SignedDownload,
     dependencies=[Depends(permit("attachments", "view"))],
 )
-def download(uid: UUID, db: DB, user: User, response: Response, preview: bool = False):
+def download(uid: UUID, db: DB, user: User, response: Response, preview: bool = False) -> s.SignedDownload:
     response.headers["Cache-Control"] = "no-store"
     return svc.download(db, user, uid, preview)
 
@@ -72,7 +73,7 @@ def download(uid: UUID, db: DB, user: User, response: Response, preview: bool = 
 @router.get(
     "/{uid}", response_model=s.AttachmentOut, dependencies=[Depends(permit("attachments", "view"))]
 )
-def details(uid: UUID, db: DB, user: User):
+def details(uid: UUID, db: DB, user: User) -> s.AttachmentOut:
     row, _ = svc.get_attachment(db, user, uid)
     if row.upload_status != "ready":
         raise AppError(404, "NOT_FOUND", "Document is not available")
@@ -86,7 +87,7 @@ def details(uid: UUID, db: DB, user: User):
     response_model=s.AttachmentOut,
     dependencies=[Depends(permit("attachments", "delete"))],
 )
-def archive(uid: UUID, data: s.ArchiveReason, db: DB, user: User):
+def archive(uid: UUID, data: s.ArchiveReason, db: DB, user: User) -> s.AttachmentOut:
     return svc.archive(db, user, uid, data.reason)
 
 
@@ -95,5 +96,5 @@ def archive(uid: UUID, data: s.ArchiveReason, db: DB, user: User):
     response_model=s.AttachmentOut,
     dependencies=[Depends(permit("attachments", "delete"))],
 )
-def restore(uid: UUID, data: s.ArchiveReason, db: DB, user: User):
+def restore(uid: UUID, data: s.ArchiveReason, db: DB, user: User) -> s.AttachmentOut:
     return svc.archive(db, user, uid, data.reason, restore=True)

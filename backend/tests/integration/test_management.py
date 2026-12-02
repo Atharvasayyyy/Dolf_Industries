@@ -384,7 +384,11 @@ def test_management_api_permissions_validation_and_serialization(db, admin, fact
             data = response.json()
             assert Decimal(data["total_po_value"]) == sum(job.po_value for job in jobs.values())
             assert data["as_of"] == "2026-12-02"
-            assert data["completed_this_month"]["count"] == 1
+            assert "completed_this_month" not in data
+            assert data["all_jobs"] == []
+            viewer = Principal(admin.profile, admin.role, frozenset({"dashboard.view","production.view","jobs.view"}))
+            authorized = client.get("/api/v1/dashboards/management", params={"q":prefix}).json()
+            assert authorized["completed_this_month"]["count"] == 1
             for params in [
                 {"status": "invalid"},
                 {"department": "invalid"},

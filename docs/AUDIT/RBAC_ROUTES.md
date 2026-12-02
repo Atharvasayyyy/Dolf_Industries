@@ -23,6 +23,7 @@
 | GET | `/api/v1/dashboards/admin-overview` | current_user | dashboard.view, jobs.view |
 | GET | `/api/v1/dashboards/management` | current_user | dashboard.view |
 | GET | `/api/v1/dashboards/production` | current_user | dashboard.view |
+| GET | `/api/v1/exports/accounts` | current_user | accounts.export |
 | GET | `/api/v1/exports/invoices` | current_user | invoices.export |
 | GET | `/api/v1/exports/jobs` | current_user | jobs.export |
 | GET | `/api/v1/exports/stock-transactions` | current_user | stores.export |
@@ -42,14 +43,15 @@
 | POST | `/api/v1/jobs/{uid}/status` | current_user | jobs.edit |
 | GET | `/api/v1/jobs/{uid}/tags` | current_user | jobs.view |
 | POST | `/api/v1/jobs/{uid}/tags` | current_user | jobs.edit |
-| DELETE | `/api/v1/jobs/{uid}/tags/{tag_id}` | current_user | jobs.edit |
+| DELETE | `/api/v1/jobs/{uid}/tags/{tag_id}` | current_user | jobs.delete |
 | PUT | `/api/v1/jobs/{uid}/tags/{tag_id}` | current_user | jobs.edit |
 | GET | `/api/v1/materials` | current_user | stores.view |
 | POST | `/api/v1/materials` | current_user | stores.create |
 | PUT | `/api/v1/materials/{uid}` | current_user | stores.edit |
 | GET | `/api/v1/notifications` | current_user | dashboard.view |
-| GET | `/api/v1/permissions` | current_user | permissions.view |
+| GET | `/api/v1/permissions` | current_user | roles.view |
 | GET | `/api/v1/production/jobs` | current_user | production.view |
+| GET | `/api/v1/production/jobs/{job_id}/tags` | current_user | production.view |
 | GET | `/api/v1/production/stages` | current_user | production.view |
 | POST | `/api/v1/production/stages` | current_user | production.create |
 | PUT | `/api/v1/production/stages/{uid}` | current_user | production.edit |
@@ -62,6 +64,7 @@
 | POST | `/api/v1/purchase-orders` | current_user | procurement.create |
 | GET | `/api/v1/purchase-orders/{uid}` | current_user | procurement.view |
 | PUT | `/api/v1/purchase-orders/{uid}` | current_user | procurement.edit |
+| GET | `/api/v1/quality/jobs` | current_user | quality.view |
 | GET | `/api/v1/quality/tags/{tag_id}/clearance` | current_user | quality.view |
 | POST | `/api/v1/quality/tags/{tag_id}/clearance` | current_user | quality.approve |
 | GET | `/api/v1/quality/tags/{tag_id}/inspections` | current_user | quality.view |
@@ -83,6 +86,9 @@
 | PUT | `/api/v1/suppliers/{uid}` | current_user | procurement.edit |
 | GET | `/api/v1/users` | current_user | users.view |
 | POST | `/api/v1/users` | current_user | users.create |
+| GET | `/api/v1/users/assignable-roles` | current_user | users.view |
+| GET | `/api/v1/users/role-options` | current_user | users.view |
+| DELETE | `/api/v1/users/{uid}` | current_user | users.delete |
 | GET | `/api/v1/users/{uid}` | current_user | users.view |
 | PUT | `/api/v1/users/{uid}` | current_user | users.edit |
 | POST | `/api/v1/users/{uid}/reset-password` | current_user | users.edit |
@@ -111,4 +117,8 @@ None.
 
 ## Catalogue codes without a route dependency
 
-accounts.approve, accounts.create, accounts.delete, accounts.edit, accounts.export, attachments.approve, attachments.edit, attachments.export, audit.approve, audit.create, audit.delete, audit.edit, audit.export, customers.approve, customers.export, dashboard.approve, dashboard.create, dashboard.delete, dashboard.edit, dashboard.export, invoices.approve, jobs.approve, jobs.delete, permissions.approve, permissions.create, permissions.delete, permissions.edit, permissions.export, procurement.approve, procurement.delete, procurement.export, production.approve, production.delete, production.export, quality.delete, quality.export, roles.approve, roles.export, stores.approve, stores.delete, users.approve, users.delete, users.export
+accounts.approve, accounts.create, accounts.delete, accounts.edit, attachments.approve, attachments.edit, attachments.export, audit.approve, audit.create, audit.delete, audit.edit, audit.export, customers.approve, customers.export, dashboard.approve, dashboard.create, dashboard.delete, dashboard.edit, dashboard.export, invoices.approve, jobs.approve, permissions.approve, permissions.create, permissions.delete, permissions.edit, permissions.export, permissions.view, procurement.approve, procurement.delete, procurement.export, production.approve, production.delete, production.export, quality.delete, quality.export, roles.approve, roles.export, stores.approve, stores.delete, users.approve, users.export
+
+## Record-dependent document gates
+
+Attachment routes also check the linked record's module read permission and jobs.view for job-linked documents. Archive and restore additionally require the parent module's edit permission. These gates depend on the attachment entity type and are exercised in positive-route-matrix.json; they are additional to the static dependencies above.

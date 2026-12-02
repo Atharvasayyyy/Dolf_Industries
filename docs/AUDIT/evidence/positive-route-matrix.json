@@ -1,0 +1,830 @@
+[
+  {
+    "method": "GET",
+    "path": "/auth/me",
+    "required": [],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/permissions",
+    "required": [
+      "roles.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/roles",
+    "required": [
+      "roles.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/roles/{uid}",
+    "required": [
+      "roles.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/roles",
+    "required": [
+      "roles.create"
+    ],
+    "parent_scope": [],
+    "status": 201
+  },
+  {
+    "method": "PUT",
+    "path": "/roles/{uid}",
+    "required": [
+      "roles.edit"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "DELETE",
+    "path": "/roles/{uid}",
+    "required": [
+      "roles.delete"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/users",
+    "required": [
+      "users.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/users/assignable-roles",
+    "required": [
+      "users.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/users/role-options",
+    "required": [
+      "users.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/users/{uid}",
+    "required": [
+      "users.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/users",
+    "required": [
+      "users.create"
+    ],
+    "parent_scope": [],
+    "status": 201
+  },
+  {
+    "method": "PUT",
+    "path": "/users/{uid}",
+    "required": [
+      "users.edit"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/users/{uid}/reset-password",
+    "required": [
+      "users.edit"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "DELETE",
+    "path": "/users/{uid}",
+    "required": [
+      "users.delete"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/customers",
+    "required": [
+      "customers.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/customers/{uid}",
+    "required": [
+      "customers.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/customers",
+    "required": [
+      "customers.create"
+    ],
+    "parent_scope": [],
+    "status": 201
+  },
+  {
+    "method": "PUT",
+    "path": "/customers/{uid}",
+    "required": [
+      "customers.edit"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "DELETE",
+    "path": "/customers/{uid}",
+    "required": [
+      "customers.delete"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/jobs",
+    "required": [
+      "jobs.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/jobs",
+    "required": [
+      "jobs.create"
+    ],
+    "parent_scope": [],
+    "status": 201
+  },
+  {
+    "method": "GET",
+    "path": "/jobs/{uid}",
+    "required": [
+      "jobs.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "PUT",
+    "path": "/jobs/{uid}",
+    "required": [
+      "jobs.edit"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/jobs/{uid}/status",
+    "required": [
+      "jobs.edit"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/jobs/{uid}/dispatch",
+    "required": [
+      "jobs.edit"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/jobs/{uid}/tags",
+    "required": [
+      "jobs.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/jobs/{uid}/tags",
+    "required": [
+      "jobs.edit"
+    ],
+    "parent_scope": [],
+    "status": 201
+  },
+  {
+    "method": "PUT",
+    "path": "/jobs/{uid}/tags/{tag_id}",
+    "required": [
+      "jobs.edit"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "DELETE",
+    "path": "/jobs/{uid}/tags/{tag_id}",
+    "required": [
+      "jobs.delete"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/invoices",
+    "required": [
+      "invoices.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/jobs/{job_id}/invoices",
+    "required": [
+      "invoices.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/jobs/{job_id}/invoices/{uid}",
+    "required": [
+      "invoices.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/jobs/{job_id}/invoices",
+    "required": [
+      "invoices.create"
+    ],
+    "parent_scope": [],
+    "status": 201
+  },
+  {
+    "method": "PUT",
+    "path": "/jobs/{job_id}/invoices/{uid}",
+    "required": [
+      "invoices.edit"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "DELETE",
+    "path": "/jobs/{job_id}/invoices/{uid}",
+    "required": [
+      "invoices.delete"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/audit-logs",
+    "required": [
+      "audit.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/jobs/{uid}/history",
+    "required": [
+      "audit.view",
+      "jobs.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/dashboards/admin-overview",
+    "required": [
+      "dashboard.view",
+      "jobs.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/suppliers",
+    "required": [
+      "procurement.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/suppliers",
+    "required": [
+      "procurement.create"
+    ],
+    "parent_scope": [],
+    "status": 201
+  },
+  {
+    "method": "PUT",
+    "path": "/suppliers/{uid}",
+    "required": [
+      "procurement.edit"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/materials",
+    "required": [
+      "stores.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/materials",
+    "required": [
+      "stores.create"
+    ],
+    "parent_scope": [],
+    "status": 201
+  },
+  {
+    "method": "PUT",
+    "path": "/materials/{uid}",
+    "required": [
+      "stores.edit"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/purchase-orders",
+    "required": [
+      "procurement.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/purchase-orders",
+    "required": [
+      "procurement.create"
+    ],
+    "parent_scope": [],
+    "status": 201
+  },
+  {
+    "method": "PUT",
+    "path": "/purchase-orders/{uid}",
+    "required": [
+      "procurement.edit"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/purchase-orders/{uid}",
+    "required": [
+      "procurement.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/stores/inward",
+    "required": [
+      "stores.create"
+    ],
+    "parent_scope": [],
+    "status": 201
+  },
+  {
+    "method": "POST",
+    "path": "/stores/outward",
+    "required": [
+      "stores.create"
+    ],
+    "parent_scope": [],
+    "status": 201
+  },
+  {
+    "method": "POST",
+    "path": "/stores/adjustments",
+    "required": [
+      "stores.create"
+    ],
+    "parent_scope": [],
+    "status": 201
+  },
+  {
+    "method": "GET",
+    "path": "/stores/transactions",
+    "required": [
+      "stores.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/stores/stock",
+    "required": [
+      "stores.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/jobs/{job_id}/materials",
+    "required": [
+      "stores.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/production/stages",
+    "required": [
+      "production.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/production/stages",
+    "required": [
+      "production.create"
+    ],
+    "parent_scope": [],
+    "status": 201
+  },
+  {
+    "method": "PUT",
+    "path": "/production/stages/{uid}",
+    "required": [
+      "production.edit"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/production/jobs",
+    "required": [
+      "production.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/production/jobs/{job_id}/tags",
+    "required": [
+      "production.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/quality/jobs",
+    "required": [
+      "quality.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/production/tags/{tag_id}/plan",
+    "required": [
+      "production.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "PUT",
+    "path": "/production/tags/{tag_id}/plan",
+    "required": [
+      "production.edit"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "PUT",
+    "path": "/production/tags/{tag_id}/stages/{stage_id}",
+    "required": [
+      "production.edit"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/production/tags/{tag_id}/updates",
+    "required": [
+      "production.create"
+    ],
+    "parent_scope": [],
+    "status": 201
+  },
+  {
+    "method": "GET",
+    "path": "/production/tags/{tag_id}/stages",
+    "required": [
+      "production.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/quality/tags/{tag_id}/inspections",
+    "required": [
+      "quality.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/quality/tags/{tag_id}/inspections",
+    "required": [
+      "quality.create"
+    ],
+    "parent_scope": [],
+    "status": 201
+  },
+  {
+    "method": "PUT",
+    "path": "/quality/tags/{tag_id}/inspections/{uid}",
+    "required": [
+      "quality.edit"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/quality/tags/{tag_id}/clearance",
+    "required": [
+      "quality.approve"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/quality/tags/{tag_id}/clearance",
+    "required": [
+      "quality.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/jobs",
+    "required": [
+      "accounts.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/invoices",
+    "required": [
+      "accounts.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/summary",
+    "required": [
+      "accounts.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/dashboards/management",
+    "required": [
+      "dashboard.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/dashboards/production",
+    "required": [
+      "dashboard.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/notifications",
+    "required": [
+      "dashboard.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/search",
+    "required": [
+      "jobs.view"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/exports/jobs",
+    "required": [
+      "jobs.export"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/exports/accounts",
+    "required": [
+      "accounts.export"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/exports/invoices",
+    "required": [
+      "invoices.export"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/exports/stock-transactions",
+    "required": [
+      "stores.export"
+    ],
+    "parent_scope": [],
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/attachments/request",
+    "required": [
+      "attachments.create"
+    ],
+    "parent_scope": [
+      "jobs.view"
+    ],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/attachments/contexts",
+    "required": [
+      "attachments.view"
+    ],
+    "parent_scope": [
+      "jobs.view"
+    ],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/attachments",
+    "required": [
+      "attachments.view"
+    ],
+    "parent_scope": [
+      "jobs.view"
+    ],
+    "status": 200
+  },
+  {
+    "method": "PUT",
+    "path": "/attachments/{uid}/content",
+    "required": [
+      "attachments.create"
+    ],
+    "parent_scope": [
+      "jobs.view"
+    ],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/attachments/{uid}/download",
+    "required": [
+      "attachments.view"
+    ],
+    "parent_scope": [
+      "jobs.view"
+    ],
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/attachments/{uid}",
+    "required": [
+      "attachments.view"
+    ],
+    "parent_scope": [
+      "jobs.view"
+    ],
+    "status": 200
+  },
+  {
+    "method": "DELETE",
+    "path": "/attachments/{uid}",
+    "required": [
+      "attachments.delete"
+    ],
+    "parent_scope": [
+      "jobs.edit",
+      "jobs.view"
+    ],
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/attachments/{uid}/restore",
+    "required": [
+      "attachments.delete"
+    ],
+    "parent_scope": [
+      "jobs.edit",
+      "jobs.view"
+    ],
+    "status": 200
+  }
+]

@@ -1,0 +1,155 @@
+[
+  {
+    "role": "Super Admin",
+    "menus": [
+      "Overview",
+      "Jobs",
+      "Customers",
+      "Invoices",
+      "Procurement",
+      "Stores",
+      "Production",
+      "Quality",
+      "Accounts",
+      "Notifications",
+      "Exports",
+      "Users",
+      "Roles & permissions",
+      "Audit log"
+    ],
+    "tabs": [
+      "Overview",
+      "Tags",
+      "Commercial",
+      "Invoices",
+      "Documents",
+      "History"
+    ],
+    "actions": [
+      "Jobs",
+      "Edit",
+      "Dispatch"
+    ]
+  },
+  {
+    "role": "Accounts-only",
+    "menus": [
+      "Jobs",
+      "Invoices",
+      "Accounts",
+      "Exports"
+    ],
+    "tabs": [
+      "Overview",
+      "Tags",
+      "Commercial",
+      "Invoices"
+    ],
+    "actions": [
+      "Export filtered CSV",
+      "Refresh",
+      "Clear filters",
+      "View job finances",
+      "",
+      ""
+    ],
+    "forbidden": "/stores",
+    "forbiddenResult": 403,
+    "consoleErrors": []
+  },
+  {
+    "role": "Stores-only",
+    "menus": [
+      "Stores"
+    ],
+    "tabs": [],
+    "actions": [
+      "Material inward",
+      "Material issue",
+      "Refresh"
+    ],
+    "forbidden": "/quality",
+    "forbiddenResult": 403,
+    "consoleErrors": []
+  },
+  {
+    "role": "Production-only",
+    "menus": [
+      "Production"
+    ],
+    "tabs": [],
+    "actions": [
+      "Refresh",
+      "Not taken up3View matching production jobs",
+      "Planned0View matching production jobs",
+      "In production1View matching production jobs",
+      "Completed0View matching production jobs",
+      "MATRIX-mx5zsnugnot taken upMatrix client-mx5zsnug · No stage assigned · Days since start: —",
+      "RBAC-mx5zsnugnot taken upRBAC customer-mx5zsnug · No stage assigned · Days since start: —",
+      "NEW-ea5fc8fc70564333a7118e158f0c24d9not taken upUpdated client c597f136b16d · No stage assigned · Days since start: —",
+      "MATRIX-c597f136b16din productionUpdated client c597f136b16d · Cutting · Days since start: 0"
+    ],
+    "forbidden": "/stores",
+    "forbiddenResult": 403,
+    "consoleErrors": []
+  },
+  {
+    "role": "Quality-only",
+    "menus": [
+      "Quality"
+    ],
+    "tabs": [],
+    "actions": [
+      "Refresh",
+      "MATRIX-c597f136b16d · Tag TAG-a3b662a1Not calledUpdated client c597f136b16d · 0 inspection record(s)",
+      "MATRIX-c597f136b16d · Tag TAG-15de8dc2ClearedUpdated client c597f136b16d · 2 inspection record(s)"
+    ],
+    "forbidden": "/production",
+    "forbiddenResult": 403,
+    "consoleErrors": []
+  },
+  {
+    "role": "Roles-manager",
+    "menus": [
+      "Users",
+      "Roles & permissions"
+    ],
+    "tabs": [],
+    "actions": [
+      "Role",
+      "Description",
+      "Permissions",
+      "Staff",
+      "View permissions",
+      "Edit permissions",
+      "Edit permissions",
+      "Edit permissions",
+      "Edit permissions",
+      "Edit permissions",
+      "Edit permissions",
+      "Edit permissions",
+      "Edit permissions",
+      "Edit permissions",
+      "Edit permissions",
+      "Edit permissions",
+      "Edit permissions",
+      "Edit permissions",
+      "Edit permissions",
+      "View permissions",
+      "",
+      ""
+    ],
+    "forbidden": "/audit",
+    "forbiddenResult": 403,
+    "consoleErrors": []
+  },
+  {
+    "role": "No-permission",
+    "menus": [],
+    "tabs": [],
+    "actions": [],
+    "forbidden": "/jobs",
+    "forbiddenResult": 403,
+    "consoleErrors": []
+  }
+]

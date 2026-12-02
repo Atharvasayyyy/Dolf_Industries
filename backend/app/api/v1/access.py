@@ -66,7 +66,7 @@ def assignable_roles(db:DB,user:User) -> list[s.RoleOut]:
 
 
 @router.get('/users/role-options',dependencies=[Depends(permit('users','view'))],tags=['users'])
-def staff_role_options(db:DB) -> list[dict]:
+def staff_role_options(db:DB) -> list[dict[str, str | bool]]:
     from sqlalchemy import select
     return [{'id':str(role.id),'name':role.name,'is_system':role.is_system} for role in db.scalars(select(Role).order_by(Role.name))]
 

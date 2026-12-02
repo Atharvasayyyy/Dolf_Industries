@@ -1,15 +1,21 @@
-# RBAC UI matrix
+# RBAC UI verification matrix
 
-Phase A evidence is component/source inspection plus `RBAC_PHASE_A_UI.txt`; **no browser scenario is claimed as executed**. This matrix will be updated with actual tests after the corrections.
+The real-browser test `R3 role UI matrix` records observed menus, job tabs, controls and forbidden-route outcomes in [ui-matrix.json](e2e-rbac/ui-matrix.json). Screenshots are in the same directory. Each account is created through the real API, signs in through real Supabase Auth, and uses its assigned permissions. Runtime page errors are asserted absent; the core R4 contexts also reject unexpected console errors. Expected authentication/permission HTTP errors are distinguished from application errors.
 
-| Role | Expected menus | Expected job detail/actions | Direct forbidden URL | Phase A observation |
-|---|---|---|---|---|
-| Super Admin | All modules | All configured actions, role matrix and staff controls | Allowed | Role/staff controls absent; two failing RTL tests |
-| Accounts-only | Jobs, Invoices, Accounts, Exports when permitted | Read-only jobs; no create/edit; invoice sections only with invoices.view | 403 | Route guard exists; job detail tabs/buttons need review |
-| Stores-only | Stores, plus explicitly granted Jobs/Attachments | No edit job; inward/outward require stores.create | 403 | Page buttons not consistently gated |
-| Production-only | Production, plus explicitly granted Jobs | Plans/stages/updates gated per action | 403 | Page buttons not consistently gated |
-| Quality-only | Quality, plus explicitly granted Jobs | Inspection create separate from quality.approve | 403 | Clearance button lacks a frontend approve check |
-| Roles-manager | Roles and Users per configured view grants | Cannot edit own role, grant unheld permissions or touch Super Admin | 403 | Backend escalation tests fail |
-| No permissions | Profile/home access restriction only | No business records or mutation controls | 403 | Auth bootstrap must remain available; navigation tests cover hiding |
+| Role / configured scope | Observed navigation | Job detail tabs | Action/access result |
+|---|---|---|---|
+| Super Admin | All 14 workspace and administration items | Overview, Tags, Commercial, Invoices, Documents, History | Job edit/dispatch; role matrix and staff create/edit/reset; locked system role and self/last-admin controls protected |
+| Accounts-only: jobs.view, invoices.view, accounts.view/export | Jobs, Invoices, Accounts, Exports | Overview, Tags, Commercial, Invoices | Financial export; no job create/edit, Documents or History; direct Stores URL is 403 |
+| Stores-only: stores.view/create/edit | Stores | None: direct Job URL is 403 | Inward/issue entry controls; no audit access; direct Quality URL is 403. Job selection requires separately granted Jobs read access |
+| Production-only: production.view/create/edit | Production | None: direct Job URL is 403 | Production board works through its scoped identity endpoint; plan/stage changes require edit and daily updates require create; stock/inspection sections require their own read permissions; direct Stores URL is 403 |
+| Quality-only: quality.view/create/approve | Quality | None: direct Job URL is 403 | Inspection data loads through the Quality endpoint; creation and approval are separate grants; direct Production URL is 403 |
+| Roles-manager: roles.view/edit, users.view/create/edit | Users, Roles & permissions | None: direct Job URL is 403 | Own role is read-only; unheld grants disabled; Super Admin absent from assignable roles; direct Audit URL is 403 |
+| No permissions | No business navigation | None: direct Job URL is 403 | Authenticated home explains that access must be assigned; forbidden routes render 403 without protected content |
 
-Live refresh currently uses `/auth/me` with a 60-second React Query interval and default focus refetch. There is no explicit invalidation on a 403 response, and SessionGate does not send inactive users back to login with an explanation.
+The R4 Stores Manager configuration additionally grants jobs.view and attachments.view/create; it records real inward/outward transactions, then loses Stores access immediately when reassigned to Accounts. This is separate from the deliberately Stores-only matrix account.
+
+R4.2 proves live permission grant/revoke in the same browser session. R4.4 proves role reassignment. R4.5 proves deactivation returns to login with an explanation. Refresh uses focus, a 60-second interval and 403 invalidation; an older pending snapshot is cancelled before refetch. A repeated SIGNED_IN event for the same identity preserves the open workspace. The cached-label regression test proves removed Jobs read access clears loaded labels while Stores remains open.
+
+Hiding controls is supplemented by API tests: all 90 business operations reject anonymous and permissionless access; every higher-action route rejects matching-view-only callers; all 90 have successful real-data requests with their required grant set and documented parent scopes. R4 also directly checks Stores, invoices, job editing and audit denials using real staff tokens.
+
+Historical Phase A observations remain in `RBAC_PHASE_A_UI.txt` and the main report. They are not the final result.

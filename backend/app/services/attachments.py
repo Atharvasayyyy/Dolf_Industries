@@ -186,7 +186,7 @@ def validate_content(content: bytes, content_type: str) -> None:
         )
 
 
-def store_content(db: Session, user: Principal, uid: UUID, content: bytes, content_type: str):
+def store_content(db: Session, user: Principal, uid: UUID, content: bytes, content_type: str) -> s.AttachmentOut:
     row, _ = get_attachment(db, user, uid, "create", lock=True)
     if row.uploaded_by != user.profile.id:
         raise AppError(403, "FORBIDDEN", "Only the uploader may complete this upload")

@@ -195,7 +195,7 @@ def test_export_data_search_empty_headers_notes_and_zero_quantities(db, admin, o
         return list(csv.DictReader(io.StringIO(response.content.decode("utf-8-sig"))))
 
     try:
-        with client_for(db, admin, {"jobs.export", "invoices.export", "stores.export"}) as client:
+        with client_for(db, admin, {"jobs.view", "invoices.view", "stores.view", "jobs.export", "invoices.export", "stores.export"}) as client:
             rows = read(client.get("/api/v1/exports/jobs", params={"q": prefix + "-late"}))
             assert len(rows) == 1
             assert rows[0]["job_number"] == jobs["late"].job_number
