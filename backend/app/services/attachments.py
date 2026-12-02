@@ -100,6 +100,9 @@ def metadata(db: Session, row: Attachment) -> s.AttachmentOut:
 def request_upload(db: Session, user: Principal, data: s.AttachmentRequest) -> s.UploadTicket:
     permission(user, "attachments", "create")
     job_id, _ = record_access(db, user, data.entity_type, data.entity_id)
+    if job_id:
+        from app.services.job_rules import writable_job
+        writable_job(db,job_id,'attachment')
     if data.job_id is not None and data.job_id != job_id:
         raise AppError(422, "JOB_MISMATCH", "The selected record does not belong to that job")
     name = data.file_name
@@ -139,14 +142,15 @@ def get_attachment(
     db: Session, user: Principal, uid: UUID, action: str = "view", lock: bool = False
 ) -> tuple[Attachment, str]:
     permission(user, "attachments", action)
-    row = (
-        db.scalar(select(Attachment).where(Attachment.id == uid).with_for_update())
-        if lock
-        else db.get(Attachment, uid)
-    )
+    row = db.get(Attachment, uid)
     if row is None:
         raise AppError(404, "NOT_FOUND", "Attachment not found")
     actual_job, module = record_access(db, user, row.entity_type, row.entity_id)
+    if action != 'view' and actual_job:
+        from app.services.job_rules import writable_job
+        writable_job(db,actual_job,'attachment')
+    if lock:
+        db.refresh(row,with_for_update=True)
     if actual_job != row.job_id:
         raise AppError(
             409, "INVALID_ATTACHMENT_LINK", "Attachment job association needs administrator review"

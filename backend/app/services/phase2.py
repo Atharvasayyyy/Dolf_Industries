@@ -14,6 +14,7 @@ from app.repositories.admin import get
 from app.schemas.admin import Page
 from app.utils.pagination import ListParams
 from app.repositories.stock import balance as stock_balance
+from app.services.job_rules import writable_job, writable_tag
 
 def daily_updates(db:Session,tag_id:UUID,p:ListParams,date_from:date|None,date_to:date|None):
     get(db,JobTag,tag_id)
@@ -38,6 +39,8 @@ def save_material(db:Session,data:s.MaterialIn,uid:UUID|None=None):
 def save_po(db:Session,data:s.POIn,uid:UUID|None=None):
     row=db.scalar(select(PurchaseOrder).where(PurchaseOrder.id==uid).with_for_update()) if uid else PurchaseOrder(status='open');
     if row is None: raise AppError(404,'NOT_FOUND','Purchase order not found')
+    for job_id in sorted({x for x in (row.job_id,data.job_id) if x is not None}):
+        writable_job(db,job_id,'procurement')
     duplicate = db.scalar(select(PurchaseOrder.id).where(func.lower(PurchaseOrder.po_number) == data.po_number.lower(), PurchaseOrder.id != (uid or UUID(int=0))))
     if duplicate: raise AppError(409,'DUPLICATE_PO_NUMBER','A purchase order with this reference already exists')
     before = {k: getattr(row, k) for k in ('po_number','po_date','supplier_id','job_id','delivery_date','status')} if uid else None
@@ -66,17 +69,16 @@ def po_out(db:Session,row:PurchaseOrder):
         items.append(s.POItemOut.model_validate({k: getattr(item, k) for k in ('id','purchase_order_id','material_id','item_description','quantity','item_rate','created_at','updated_at')} | {'received_qty': received, 'pending_qty': max(item.quantity-received, Decimal(0)), 'total_amount': ordered}))
     return s.POOut(**{k:getattr(row,k) for k in ('id','po_number','po_date','supplier_id','job_id','delivery_date','delivery_terms','payment_terms','insurance_scope','test_certificate_required','status','notes','created_at','updated_at')}, supplier_name=supplier.name if supplier else None, job_number=job.job_number if job else None, total_amount=total, received_quantity=received_total, pending_quantity=max(ordered_total-received_total,Decimal(0)), items=items)
 def _job_ok(db:Session,job_id:UUID):
-    job=db.get(Job,job_id)
-    if not job or job.status=='cancelled': raise AppError(409,'INVALID_JOB','Job does not exist or is cancelled')
-    return job
+    return writable_job(db,job_id,'stock_issue')
 def inward(db:Session,data:s.InwardIn,actor:UUID|None=None):
     if data.rejected_qty != data.received_qty-data.accepted_qty: raise AppError(422,'QUANTITY_MISMATCH','Rejected quantity must equal received minus accepted')
     if data.rejected_qty>0 and not data.rejection_reason: raise AppError(422,'REJECTION_REASON_REQUIRED','Rejection reason is required')
-    if data.job_id:_job_ok(db,data.job_id)
     if data.purchase_order_id:
         # All receipt paths lock PO before material; the material lock also serializes issues.
         po = db.scalar(select(PurchaseOrder).where(PurchaseOrder.id==data.purchase_order_id).with_for_update())
         if not po: raise AppError(404, 'NOT_FOUND', 'Purchase order not found')
+    for job_id in sorted({x for x in (data.job_id,po.job_id if data.purchase_order_id else None) if x is not None}):
+        writable_job(db,job_id,'receipt')
     get(db,Material,data.material_id,lock=True)
     if data.purchase_order_id:
         ordered = db.scalar(select(func.coalesce(func.sum(PurchaseOrderItem.quantity),0)).where(PurchaseOrderItem.purchase_order_id==po.id, PurchaseOrderItem.material_id==data.material_id)) or Decimal(0)
@@ -110,7 +112,7 @@ def derive_po_status(db:Session,po_id:UUID):
     closed=bool(ordered) and all(material is not None and qty>0 and received.get(material,0)>=qty for material,qty in ordered.items())
     po.status='closed' if closed else 'partially_received' if any(qty>0 for qty in received.values()) else 'open';db.flush()
 def save_plan(db:Session,tag_id:UUID,data:s.PlanIn):
-    db.get(JobTag,tag_id) or (_ for _ in ()).throw(AppError(404,'NOT_FOUND','Tag not found'))
+    writable_tag(db,tag_id,'production')
     row=db.scalar(select(ProductionPlan).where(ProductionPlan.job_tag_id==tag_id)) or ProductionPlan(job_tag_id=tag_id)
     vals=data.model_dump(exclude={'stage_days'}); 
     if vals.get('planned_start_date') and vals.get('manufacturing_days') and not vals.get('expected_completion_date'): vals['expected_completion_date']=vals['planned_start_date']+timedelta(days=float(vals['manufacturing_days']))
@@ -123,11 +125,13 @@ def save_plan(db:Session,tag_id:UUID,data:s.PlanIn):
         elif t.id in data.stage_days: stage.planned_days=data.stage_days[t.id]
     db.flush();return row
 def update_stage(db:Session,tag_id:UUID,stage_id:UUID,data:s.StageUpdate):
+    writable_tag(db,tag_id,'production')
     row=db.scalar(select(ProductionTagStage).where(ProductionTagStage.job_tag_id==tag_id,ProductionTagStage.stage_template_id==stage_id))
     if not row: raise AppError(404,'NOT_FOUND','Stage not found')
     if data.planned_days is not None:row.planned_days=data.planned_days
     row.status=data.status;row.completed_at=datetime.now(timezone.utc) if data.status=='done' else None;db.flush();return row
 def daily_update(db:Session,tag_id:UUID,data:s.DailyUpdateIn):
+    writable_tag(db,tag_id,'production')
     if data.current_status=='delayed' and not data.delay_reason:raise AppError(422,'DELAY_REASON_REQUIRED','Delay reason is required')
     row=ProductionUpdate(job_tag_id=tag_id,**data.model_dump());db.add(row)
     plan=db.scalar(select(ProductionPlan).where(ProductionPlan.job_tag_id==tag_id))
@@ -147,10 +151,13 @@ def production_rollups(db:Session):
         result.append(s.ProductionRollup(job_id=job.id,status=status,current_stage=stage,material_consumed=consumed,days_since_started=(date.today()-min(started)).days if started else None))
     return result
 def inspection(db:Session,tag_id:UUID,data:s.InspectionIn,uid:UUID|None=None):
-    row=db.get(QualityInspection,uid) if uid else QualityInspection(job_tag_id=tag_id)
+    writable_tag(db,tag_id,'quality')
+    row=get(db,QualityInspection,uid) if uid else QualityInspection(job_tag_id=tag_id)
+    if row.job_tag_id!=tag_id:raise AppError(404,'NOT_FOUND','Inspection not found in this tag')
     for k,v in data.model_dump().items():setattr(row,k,v)
     db.add(row);db.flush();return row
 def clearance(db:Session,tag_id:UUID,actor:UUID):
+    writable_tag(db,tag_id,'quality')
     if not db.scalar(select(QualityInspection.id).where(QualityInspection.job_tag_id==tag_id,QualityInspection.inspection_type=='final',QualityInspection.result=='passed')):raise AppError(409,'FINAL_INSPECTION_REQUIRED','A passed final inspection is required')
     row=db.scalar(select(FinalClearance).where(FinalClearance.job_tag_id==tag_id)) or FinalClearance(job_tag_id=tag_id)
     row.cleared=True;row.cleared_by=actor;row.cleared_at=datetime.now(timezone.utc);db.add(row);db.flush();return row

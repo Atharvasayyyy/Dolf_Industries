@@ -529,6 +529,8 @@ def test_direct_metadata_reads_also_require_parent_permissions(db, admin, docume
     db.execute(text(f"CREATE ROLE {role_name} NOLOGIN"))
     db.execute(text(f"GRANT {role_name} TO CURRENT_USER"))
     db.execute(text(f"GRANT USAGE ON SCHEMA public TO {role_name}"))
+    # CR2A-1 deliberately removed implicit PUBLIC EXECUTE; RLS callers need only these helpers.
+    db.execute(text(f"GRANT EXECUTE ON FUNCTION current_app_user(),has_permission(text,text) TO {role_name}"))
     db.execute(
         text(
             f"GRANT SELECT ON attachments,jobs,job_tags,invoices,purchase_orders,stock_transactions,quality_inspections TO {role_name}"

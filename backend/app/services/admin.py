@@ -372,10 +372,8 @@ def job_detail(db: Session, uid: UUID, user: Principal) -> s.JobDetail:
 
 
 def editable(db: Session, uid: UUID) -> Job:
-    job = repo.get(db, Job, uid, lock=True)
-    if job.status in {"completed", "cancelled"}:
-        raise AppError(409, "JOB_READ_ONLY", "Reopen this job before making changes")
-    return job
+    from app.services.job_rules import writable_job
+    return writable_job(db,uid,'job')
 
 
 def save_job(db: Session, data: s.JobIn, uid: UUID | None = None) -> Job:
@@ -478,7 +476,8 @@ def delete_tag(db: Session, job_id: UUID, uid: UUID) -> None:
 
 
 def save_invoice(db: Session, job_id: UUID, data: s.InvoiceIn, uid: UUID | None = None) -> Invoice:
-    editable(db, job_id)
+    from app.services.job_rules import writable_job
+    writable_job(db,job_id,'invoice')
     row = repo.get(db, Invoice, uid, lock=True) if uid else Invoice(job_id=job_id)
     if row.job_id != job_id:
         raise AppError(404, "NOT_FOUND", "Invoice not found in this job")
@@ -490,7 +489,8 @@ def save_invoice(db: Session, job_id: UUID, data: s.InvoiceIn, uid: UUID | None 
 
 
 def delete_invoice(db: Session, job_id: UUID, uid: UUID) -> None:
-    editable(db, job_id)
+    from app.services.job_rules import writable_job
+    writable_job(db,job_id,'invoice')
     row = repo.get(db, Invoice, uid, lock=True)
     if row.job_id != job_id:
         raise AppError(404, "NOT_FOUND", "Invoice not found in this job")

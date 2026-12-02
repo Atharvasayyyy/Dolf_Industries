@@ -10,3 +10,9 @@ The ten supplied assumptions apply: one company; one dynamic role per user; tag-
 6. Local application containers use Supabase Cloud Auth and PostgreSQL configured by environment. An optional local PostgreSQL service supports migrations and tests, but does not emulate Supabase Auth.
 7. Phase 2 attachment uploads use the backend as the signed-upload contract; the browser uploads directly to the private `job-files` bucket after the request endpoint validates metadata. Storage deletion/download integration remains provider-configured through the returned storage path.
 8. Stock balance for a job includes general stock plus that job's allocated stock for outward validation; the stock view exposes general stock as a null job ID.
+
+
+## CR2A assumptions to confirm with client
+
+- **CR2A-8 — to confirm with client:** invoices and attachments remain writable on completed jobs for post-dispatch Accounts documentation. Existing role permissions still apply. Completed jobs block job/tag edits, production, quality and stock issues; stock returns and receipts remain allowed. Cancelled jobs block every linked write, including invoices, attachments, PO edits and receipts. Reopening to active/hold is required before editing closed job fields.
+- Returns currently use the existing common-stock adjustment workflow, which has no job linkage. CR2A does not invent a new job-specific return workflow; CR2B owns the stock redesign.
