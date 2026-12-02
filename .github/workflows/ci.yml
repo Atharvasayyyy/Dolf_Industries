@@ -23,6 +23,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install . --group dev
+      - run: psql "$DATABASE_URL" -c 'CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN;'
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dolphine_test
       - run: ruff check . && mypy app scripts && alembic upgrade head && pytest
       - run: alembic downgrade base && alembic upgrade head
   frontend:
