@@ -52,8 +52,8 @@ def transactions(db:DB,p:Params,txn_type:str|None=None,job_id:UUID|None=None,mat
     return list(db.scalars(q.order_by(StockTransaction.txn_date.desc()).offset((p.page-1)*p.page_size).limit(p.page_size)))
 @router.get('/stores/stock',response_model=list[s.BalanceOut],dependencies=[Depends(permit('stores','view'))])
 def stock(db:DB):
-    from sqlalchemy import text
-    return list(db.execute(text('SELECT material_id, NULLIF(job_id,\'00000000-0000-0000-0000-000000000000\') AS job_id, balance FROM v_stock_balance WHERE balance <> 0')).mappings())
+    from app.repositories.stock import balances_query
+    return [s.BalanceOut(material_id=material,job_id=None,balance=balance) for material,balance,_ in db.execute(balances_query())]
 @router.get('/jobs/{job_id}/materials',response_model=list[s.StockOut],dependencies=[Depends(permit('stores','view'))])
 def job_materials(job_id:UUID,db:DB):return list(db.scalars(__import__('sqlalchemy').select(StockTransaction).where(StockTransaction.job_id==job_id,StockTransaction.txn_type=='outward').order_by(StockTransaction.txn_date.desc())))
 @router.get('/production/stages',response_model=list[s.StageTemplateOut],dependencies=[Depends(permit('production','view'))])

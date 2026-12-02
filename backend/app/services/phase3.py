@@ -9,6 +9,7 @@ from app.models.phase2 import ProductionPlan, ProductionStageTemplate, Productio
 from app.schemas import phase3 as s
 from app.services.admin import is_delayed
 from app.utils.filtering import today_india
+from app.repositories.stock import balances_query
 
 def _jobs(db:Session, q:str='', status:str|None=None):
     stmt=select(Job,Customer).join(Customer,Customer.id==Job.customer_id).where(Job.job_number.ilike(f'%{q}%') if q else True)
@@ -71,6 +72,6 @@ def notifications(db:Session):
         common={'job_number':job.job_number,'customer_name':customer.name,'delivery_date':job.delivery_date}
         if is_delayed(job):items.append(s.Notification(id=str(job.id)+'-delay',kind='delayed',title='Delayed job',message=f'{job.job_number} is delayed',href=f'/jobs/{job.id}',created_at=job.updated_at,**common))
         if job.delivery_date and 0<=(job.delivery_date-today).days<=7:items.append(s.Notification(id=str(job.id)+'-due',kind='due',title='Job due soon',message=f'{job.job_number} is due within 7 days',href=f'/jobs/{job.id}',created_at=job.updated_at,**common))
-    for material_id,balance in db.execute(select(StockTransaction.material_id,func.sum(func.coalesce(StockTransaction.accepted_qty,0)-func.coalesce(StockTransaction.issued_qty,0)).label('b')).group_by(StockTransaction.material_id)):
-        if balance<=0:items.append(s.Notification(id=str(material_id)+'-stock',kind='stock',title='Stock depleted',message='A material has reached zero stock',href='/stores',created_at=datetime.now(ZoneInfo('Asia/Kolkata'))))
+    for material_id,balance,last_movement in db.execute(balances_query()):
+        if balance<=0:items.append(s.Notification(id=str(material_id)+'-stock',kind='stock',title='Stock depleted',message='A material has reached zero stock',href='/stores',created_at=last_movement))
     return sorted(items,key=lambda item:({'delayed':0,'due':1}.get(item.kind,2),item.delivery_date or date.max,item.job_number or '',item.id))

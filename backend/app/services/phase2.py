@@ -13,6 +13,7 @@ from app.repositories import phase2 as repo
 from app.repositories.admin import get
 from app.schemas.admin import Page
 from app.utils.pagination import ListParams
+from app.repositories.stock import balance as stock_balance
 
 def daily_updates(db:Session,tag_id:UUID,p:ListParams,date_from:date|None,date_to:date|None):
     get(db,JobTag,tag_id)
@@ -91,14 +92,15 @@ def available(db:Session,material_id:UUID,job_id:UUID|None=None):
     material = db.scalar(select(Material).where(Material.id == material_id).with_for_update())
     if material is None:
         raise AppError(404, 'NOT_FOUND', 'Material not found')
-    params={'m':material_id}; where='material_id=:m';
-    if job_id: where+=' AND (job_id=:j OR job_id IS NULL)';params['j']=job_id
-    return db.scalar(text(f"SELECT COALESCE(SUM(CASE WHEN txn_type='inward' THEN accepted_qty WHEN txn_type='outward' THEN -issued_qty ELSE adjustment_qty END),0) FROM stock_transactions WHERE {where}"),params) or Decimal(0)
+    return stock_balance(db,material_id)
 def outward(db:Session,data:s.OutwardIn,actor:UUID|None=None):
     _job_ok(db,data.job_id); balance=available(db,data.material_id,data.job_id)
     if balance<data.issued_qty: raise AppError(409,'INSUFFICIENT_STOCK',f'Available stock is {balance}')
     row=StockTransaction(txn_type='outward',**data.model_dump());db.add(row);db.flush();return row
 def adjustment(db:Session,data:s.AdjustmentIn):
+    balance=available(db,data.material_id)
+    if balance+data.adjustment_qty<0:
+        raise AppError(409,'INSUFFICIENT_STOCK',f'Available stock is {balance}')
     row=StockTransaction(txn_type='adjustment',**data.model_dump());db.add(row);db.flush();return row
 def derive_po_status(db:Session,po_id:UUID):
     po=db.get(PurchaseOrder,po_id)
