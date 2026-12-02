@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
 import type { Notification } from "../../lib/types";
 import { date } from "../../lib/format";
+import { WorkspaceSummary } from "../../components/workspace-summary";
 import { PageHeader } from "../../components/page-header";
 import { Button } from "../../components/ui/button";
 import { EmptyState } from "../../components/empty-state";
@@ -92,35 +93,44 @@ export default function Notifications() {
         </div>
       ) : (
         <>
-          <div className="kpi-grid" aria-label="Notification totals">
-            {[
-              ["All alerts", alerts.length, ""],
-              [
-                "Delayed jobs",
-                alerts.filter((item) => item.kind === "delayed").length,
-                "delayed",
-              ],
-              [
-                "Jobs due soon",
-                alerts.filter((item) => item.kind === "due").length,
-                "due",
-              ],
-            ].map(([name, total, value]) => (
-              <button
-                type="button"
-                className="kpi-card"
-                key={name}
-                aria-pressed={kind === value}
-                onClick={() => {
-                  setKind(String(value));
+          <WorkspaceSummary
+            label="Notification totals"
+            items={[
+              {
+                label: "All alerts",
+                value: alerts.length,
+                icon: Package,
+                selected: kind === "",
+                onSelect: () => {
+                  setKind("");
                   setPage(1);
-                }}
-              >
-                <span className="muted">{name}</span>
-                <strong>{total}</strong>
-              </button>
-            ))}
-          </div>
+                },
+                note: "Current workspace alerts",
+              },
+              {
+                label: "Delayed jobs",
+                value: alerts.filter((item) => item.kind === "delayed").length,
+                icon: AlertTriangle,
+                selected: kind === "delayed",
+                onSelect: () => {
+                  setKind("delayed");
+                  setPage(1);
+                },
+                note: "Past their delivery date",
+              },
+              {
+                label: "Jobs due soon",
+                value: alerts.filter((item) => item.kind === "due").length,
+                icon: CalendarClock,
+                selected: kind === "due",
+                onSelect: () => {
+                  setKind("due");
+                  setPage(1);
+                },
+                note: "Upcoming delivery commitments",
+              },
+            ]}
+          />
           <section
             className="panel section-card"
             aria-label="Notification list"

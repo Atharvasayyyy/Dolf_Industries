@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download, Eye, RefreshCw } from 'lucide-react';
+import { Download, Eye, RefreshCw, Wallet, FileText, CircleDollarSign, ReceiptText } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api';
 import type { AccountInvoice, AccountJob, AccountsSummary } from '../../lib/types';
@@ -55,22 +55,28 @@ export default function AccountsPage() {
   }
   const canExport = tab === 'invoices' ? can('invoices','export') : can('jobs','export');
   const activeSelectedJob = selected ? allJobs.find(job => job.id === selected.job_id) : undefined;
-  return <>
-    <PageHeader title="Accounts" subtitle="Financial visibility from the existing job and invoice ledger">
+  return <div className="accounts-workspace">
+    <PageHeader title="Accounts" subtitle="Your orders, invoices and financial position at a glance.">
       <span className="soft-label">Read-only workspace</span>
       {canExport && <Button variant="outline" disabled={pending || failures.length > 0 || !!invalidDates} onClick={downloadReport}><Download size={16}/>Export filtered CSV</Button>}
       <Button variant="outline" disabled={refreshing} onClick={refresh}><RefreshCw size={16}/>{refreshing ? 'Refreshing...' : 'Refresh'}</Button>
     </PageHeader>
     <Tabs value={tab} onChange={setTab} items={[{ value: 'overview', label: 'Overview' }, { value: 'jobs', label: 'Job finances' }, { value: 'invoices', label: 'Invoices' }]} label="Accounts sections"/>
     {failures.length > 0 ? <div className="empty-state" role="alert"><h2>Unable to load complete financial data</h2><p>{[...new Set(failures.map(error => error.message))].join(' ')}</p><Button onClick={refresh}>Retry Accounts data</Button></div> : pending ? <div role="status" aria-label="Loading Accounts data" className="space-y-4"><div className="skeleton h-24 rounded-xl"/><div className="skeleton h-64 rounded-xl"/><span className="sr-only">Loading financial records...</span></div> : <>
-      {tab === 'overview' && <section aria-label="Workspace financial totals" className="mb-5"><div className="card-title-row mb-4"><h2>Workspace financial summary</h2><span className="muted text-sm">All jobs and non-deleted invoices</span></div><div className="kpi-grid">
-        {[['Total jobs',allJobs.length],['Total PO value',money(summary.data!.total_po_value)],['Total invoice value',money(summary.data!.total_invoiced)],['Remaining uninvoiced',money(summary.data!.total_not_invoiced)],['Invoice count',allInvoices.length],['Active jobs',allJobs.filter(job => job.status === 'active').length],['Completed jobs',allJobs.filter(job => job.status === 'completed').length],['Next delivery',nextDelivery ? date(nextDelivery) : 'Not scheduled']].map(([name,value]) => <div className="kpi-card" key={name}><span className="muted">{name}</span><strong>{value}</strong></div>)}
-      </div></section>}
-      <section className="panel section-card mb-5" aria-label="Accounts filters"><div className="card-title-row mb-4"><h2>Filter financial records</h2><Button variant="ghost" size="sm" disabled={!filteredActive} onClick={() => { setFilters(emptyFilters); resetPages(); }}>Clear filters</Button></div><div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      {tab === 'overview' && <section aria-label="Workspace financial totals" className="accounts-overview mb-5"><div className="card-title-row mb-4"><h2>Workspace financial summary</h2><span className="muted text-sm">All jobs and recorded invoices</span></div><div className="accounts-financial-grid">
+        {[
+          { name:'Total PO value', value:money(summary.data!.total_po_value), icon:Wallet, note:'Purchase order commitments' },
+          { name:'Total invoice value', value:money(summary.data!.total_invoiced), icon:FileText, note:'Recorded in the invoice ledger' },
+          { name:'Remaining uninvoiced', value:money(summary.data!.total_not_invoiced), icon:CircleDollarSign, note:'Order value yet to be invoiced' },
+          { name:'Invoice count', value:allInvoices.length, icon:ReceiptText, note:'Existing invoice records' },
+        ].map(({name,value,icon:Icon,note},index) => <div className={`kpi-card accounts-financial-card ${index===0?'accounts-financial-featured':''}`} key={name}><span className="accounts-card-label">{name}<span className="accounts-card-icon"><Icon size={18} aria-hidden="true"/></span></span><strong>{value}</strong><span className="accounts-card-note">{note}</span></div>)}
+      </div><dl className="accounts-job-strip">
+        {[['Total jobs',allJobs.length],['Active jobs',allJobs.filter(job => job.status === 'active').length],['Completed jobs',allJobs.filter(job => job.status === 'completed').length],['Next delivery',nextDelivery ? date(nextDelivery) : 'Not scheduled']].map(([name,value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+      </dl></section>}
+      <section className="panel section-card mb-5 accounts-filters" aria-label="Accounts filters"><div className="card-title-row mb-4"><h2>Filter financial records</h2><div className="accounts-filter-actions"><span className="soft-label">{filtered.jobs.length} jobs / {filtered.invoices.length} invoices</span><Button variant="ghost" size="sm" disabled={!filteredActive} onClick={() => { setFilters(emptyFilters); resetPages(); }}>Clear filters</Button></div></div><div className="accounts-filter-grid">
         <label className="field"><span>Job / PO / invoice search</span><input type="search" value={filters.search} placeholder="Job, client, invoice or notes" onChange={event => change('search',event.target.value)}/></label>
         <label className="field"><span>Client</span><select value={filters.client} onChange={event => change('client',event.target.value)}><option value="">All clients</option>{clients.map(client => <option key={client} value={client}>{client}</option>)}</select></label>
         <label className="field"><span>Job status</span><select value={filters.status} onChange={event => change('status',event.target.value)}><option value="">All statuses</option><option value="active">Active</option><option value="hold">On hold</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></label>
-        <div className="field"><span>Matching records</span><p className="muted text-sm">{filtered.jobs.length} jobs / {filtered.invoices.length} invoices</p></div>
         <label className="field"><span>Delivery from</span><input type="date" value={filters.deliveryFrom} max={filters.deliveryTo || undefined} onChange={event => change('deliveryFrom',event.target.value)}/></label>
         <label className="field"><span>Delivery to</span><input type="date" value={filters.deliveryTo} min={filters.deliveryFrom || undefined} onChange={event => change('deliveryTo',event.target.value)}/></label>
         <label className="field"><span>Invoice date from</span><input type="date" value={filters.invoiceFrom} max={filters.invoiceTo || undefined} onChange={event => change('invoiceFrom',event.target.value)}/></label>
@@ -82,5 +88,5 @@ export default function AccountsPage() {
       {tab === 'invoices' && <section className="panel section-card" aria-label="Invoice records"><p className="muted text-sm mb-4">Invoices are maintained through the existing Admin job workflow. Accounts provides visibility without editing the ledger.</p><TableScroll label="Invoices"><table><thead><tr><th scope="col">Invoice number</th><th scope="col">Invoice date</th><th scope="col">Job number</th><th scope="col">Client</th><th scope="col">Invoice amount</th><th scope="col">Notes</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead><tbody>{pagedInvoices.rows.map(invoice => <tr key={invoice.id}><td><button className="text-link" onClick={() => setSelectedId(invoice.id)}>{invoice.invoice_number}</button></td><td>{date(invoice.invoice_date)}</td><td>{jobNumber({ id: invoice.job_id, job_number: invoice.job_number })}</td><td>{invoice.customer_name}</td><td>{money(invoice.amount)}</td><td className="whitespace-pre-wrap">{invoice.notes || '-'}</td><td><Button variant="ghost" size="sm" aria-label={`View invoice ${invoice.invoice_number}`} onClick={() => setSelectedId(invoice.id)}><Eye size={16}/></Button></td></tr>)}</tbody></table></TableScroll>{!filtered.invoices.length && <EmptyState title="No matching invoices" description="Try adjusting invoice dates, job status or client filters."/>}<Pagination total={filtered.invoices.length} page={invoicePage} size={size} onPage={setInvoicePage} onSize={changeSize} label="Invoices"/></section>}
     </>}
     {selected && <Modal title={`Invoice ${selected.invoice_number}`} description={`${selected.job_number} / ${selected.customer_name}`} open onClose={() => setSelectedId(null)}><dl className="form-grid mt-6"><div><dt className="muted text-sm">Invoice date</dt><dd className="font-semibold mt-1">{date(selected.invoice_date)}</dd></div><div><dt className="muted text-sm">Amount</dt><dd className="font-semibold mt-1">{money(selected.amount)}</dd></div><div><dt className="muted text-sm">Job number</dt><dd className="mt-1">{jobNumber({ id: selected.job_id, job_number: selected.job_number })}</dd></div><div><dt className="muted text-sm">Client</dt><dd className="font-semibold mt-1">{selected.customer_name}</dd></div>{activeSelectedJob && <><div><dt className="muted text-sm">Job status</dt><dd className="mt-1"><StatusBadge status={activeSelectedJob.status}/></dd></div><div><dt className="muted text-sm">Delivery date</dt><dd className="mt-1">{date(activeSelectedJob.delivery_date)}</dd></div></>}<div className="col-span-full"><dt className="muted text-sm">Notes</dt><dd className="whitespace-pre-wrap mt-2">{selected.notes || 'No notes recorded.'}</dd></div></dl><div className="flex justify-end mt-6"><Button variant="outline" onClick={() => setSelectedId(null)}>Close invoice</Button></div></Modal>}
-  </>;
+  </div>;
 }

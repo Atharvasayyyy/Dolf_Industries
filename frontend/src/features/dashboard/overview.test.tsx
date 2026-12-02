@@ -174,6 +174,12 @@ test("uses backend totals and one aggregate API, and each KPI opens the correspo
 test("filters are submitted to the server together and persist when selecting a KPI", async () => {
   renderPage();
   await screen.findByRole("region", { name: "Order summary" });
+  expect(screen.getByRole("button", { name: "Filters" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+  expect(screen.getByRole("form", { name: "Dashboard filters" })).toBeVisible();
   fireEvent.change(screen.getByLabelText("Job number"), {
     target: { value: "JOB-2" },
   });
@@ -221,6 +227,11 @@ test("filters are submitted to the server together and persist when selecting a 
   expect(screen.getByRole("alert")).toHaveTextContent(
     "Delivery from must be on or before delivery to",
   );
+  fireEvent.click(screen.getByRole("button", { name: /Filters/ }));
+  expect(screen.queryByRole("form", { name: "Dashboard filters" })).toBeNull();
+  expect(
+    screen.getByRole("link", { name: "Active jobs: 888" }),
+  ).toBeInTheDocument();
 });
 
 test("production list shows real stage progress, separate material units and no unauthorized job links", async () => {

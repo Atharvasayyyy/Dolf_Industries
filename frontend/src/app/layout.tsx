@@ -97,7 +97,7 @@ export default function Layout() {
           <details className="user-menu"><summary aria-label="User menu"><span className="avatar">{me?.name.slice(0, 2).toUpperCase()}</span></summary><div><NavLink to="/profile">My profile</NavLink><button onClick={() => void supabase?.auth.signOut()}><LogOut/>Sign out</button></div></details>
         </div>
       </header>
-      <main className="page-content" id="main" tabIndex={-1}><Outlet/></main>
+      <main className="page-content workspace-page" id="main" tabIndex={-1}><Outlet/></main>
       <footer className="workspace-footer"><span>Dolf Industries</span><span>Manufacturing job management</span></footer>
     </div>
   </div>;

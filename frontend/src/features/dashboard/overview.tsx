@@ -1,7 +1,14 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { Plus, RefreshCw } from "lucide-react";
+import {
+  ArrowUpRight,
+  CalendarDays,
+  ChevronDown,
+  Plus,
+  RefreshCw,
+  SlidersHorizontal,
+} from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -91,6 +98,7 @@ export default function Dashboard() {
     Object.entries(applied).filter(([, value]) => value),
   ).toString();
   const [draft, setDraft] = useState(applied);
+  const [filtersOpen, setFiltersOpen] = useState(Boolean(filterString));
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(20);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -145,18 +153,32 @@ export default function Dashboard() {
     return (
       <Link
         to={href(selection)}
-        className="kpi-card"
+        className={`kpi-card dashboard-metric ${selection === "orders_on_hand" ? "dashboard-metric-featured" : ""}`}
         aria-label={`${label}: ${value}`}
       >
-        <span className="muted">{label}</span>
+        <span className="dashboard-metric-label">
+          {label}
+          <span className="dashboard-card-arrow" aria-hidden="true">
+            <ArrowUpRight size={18} />
+          </span>
+        </span>
         <strong>{value}</strong>
-        {note && <span className="muted text-sm">{note}</span>}
+        <span className="dashboard-metric-note">
+          {note ||
+            (selection === "all"
+              ? "Across matching orders"
+              : "View matching jobs")}
+        </span>
       </Link>
     );
   }
   function sectionLink(key: string, section: ManagementSection) {
     return (
-      <Link key={key} to={href(key)} className="kpi-card">
+      <Link
+        key={key}
+        to={href(key)}
+        className="kpi-card dashboard-section-metric"
+      >
         <span className="muted">{labels[key]}</span>
         <strong>
           {section.count}
@@ -198,11 +220,26 @@ export default function Dashboard() {
         .map((job) => ({ name: job.job_number, value: Number(job.po_value) }))
     : [];
   return (
-    <>
+    <div className="management-dashboard">
       <PageHeader
         title="Management overview"
-        subtitle="Orders, delivery commitments and production performance"
+        subtitle="A clear view of your orders, deliveries and shop floor."
       >
+        <Button
+          variant="outline"
+          aria-expanded={filtersOpen}
+          aria-controls="dashboard-filters"
+          onClick={() => setFiltersOpen((open) => !open)}
+        >
+          <SlidersHorizontal size={16} />
+          Filters
+          {filterString && (
+            <span className="dashboard-filter-count">
+              {Object.values(applied).filter(Boolean).length}
+            </span>
+          )}
+          <ChevronDown size={14} />
+        </Button>
         {can("jobs", "create") && (
           <Button asChild>
             <Link to="/jobs/new">
@@ -221,7 +258,9 @@ export default function Dashboard() {
         </Button>
       </PageHeader>
       <form
-        className="panel section-card mb-5"
+        className="panel section-card dashboard-filter-panel mb-5"
+        id="dashboard-filters"
+        hidden={!filtersOpen}
         aria-label="Dashboard filters"
         onSubmit={(event) => {
           event.preventDefault();
@@ -358,57 +397,111 @@ export default function Dashboard() {
           <div className="skeleton h-64 rounded-xl" />
         </div>
       ) : (
-        <div className="space-y-5">
-          <p className="muted text-sm" role="status">
-            Snapshot {timestamp(d.generated_at)} IST. All figures reflect the
-            applied filters.
+        <div className="dashboard-content">
+          <p className="dashboard-snapshot" role="status">
+            <span className="dashboard-live-dot" aria-hidden="true" />
+            Updated {timestamp(d.generated_at)} IST
+            <span className="dashboard-snapshot-note">
+              {" "}
+              · All figures reflect your filters
+            </span>
           </p>
-          <section aria-label="Order summary">
-            <div className="kpi-grid">
-              {metric(
-                "Orders on hand",
-                d.orders_on_hand.count,
-                "orders_on_hand",
-                money(d.orders_on_hand.value),
+          <div className="dashboard-primary-grid">
+            <section aria-label="Order summary">
+              <div className="dashboard-kpi-grid">
+                {metric(
+                  "Orders on hand",
+                  d.orders_on_hand.count,
+                  "orders_on_hand",
+                  money(d.orders_on_hand.value),
+                )}
+                {metric("Total orders", d.total_orders, "all")}
+                {metric("Active jobs", d.active, "active")}
+                {metric("Completed jobs", d.completed, "completed")}
+              </div>
+              <div className="dashboard-secondary-metrics">
+                {metric("Total PO value", money(d.total_po_value), "all")}
+                {metric("Jobs on hold", d.hold, "hold")}
+              </div>
+              <p className="dashboard-footnote">
+                Orders on hand exclude completed, cancelled and dispatched jobs.
+              </p>
+            </section>
+            <section className="chart-card dashboard-monthly">
+              <div className="card-title-row mb-4">
+                <div>
+                  <h2>Monthly delivery overview</h2>
+                  <p className="muted text-sm">
+                    Pending job count / next 12 months
+                  </p>
+                </div>
+              </div>
+              {d.due_by_month.some((month) => month.count > 0) ? (
+                <div className="dashboard-delivery-chart">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={d.due_by_month}>
+                      <CartesianGrid vertical={false} stroke="var(--line)" />
+                      <XAxis
+                        dataKey="month"
+                        tick={{ fontSize: 10, fill: "var(--muted)" }}
+                      />
+                      <YAxis
+                        allowDecimals={false}
+                        width={35}
+                        tick={{ fill: "var(--muted)", fontSize: 11 }}
+                      />
+                      <Tooltip contentStyle={tooltipStyle} />
+                      <Bar
+                        dataKey="count"
+                        name="Pending jobs"
+                        fill={colors[0]}
+                        radius={[9, 9, 0, 0]}
+                        maxBarSize={38}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <EmptyState
+                  title="No upcoming deliveries"
+                  description="Scheduled pending jobs within the next 12 months will appear here."
+                />
               )}
-              {metric("Total orders", d.total_orders, "all")}
-              {metric("Total PO value", money(d.total_po_value), "all")}
-              {metric("Active jobs", d.active, "active")}
-              {metric("Jobs on hold", d.hold, "hold")}
-              {metric("Completed jobs", d.completed, "completed")}
-            </div>
-            <p className="muted text-sm mt-3">
-              Orders on hand exclude completed, cancelled and dispatched jobs.
-            </p>
-          </section>
-          <section
-            className="panel section-card"
-            aria-label="Delivery overview"
-          >
-            <div className="card-title-row mb-4">
-              <h2>Delivery overview</h2>
-              <span className="soft-label">Pending orders / India time</span>
-            </div>
-            <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
-              {sectionLink("due_this_month", d.due_this_month)}
-              {sectionLink("due_next_month", d.due_next_month)}
-              {sectionLink("due_after_next_month", d.due_after_next_month)}
-            </div>
-            <div className="flex flex-wrap gap-5 mt-4">
-              <Link className="text-link" to={href("overdue")}>
-                {d.overdue.count} due before this month /{" "}
-                {money(d.overdue.value)}
-              </Link>
-              <Link className="text-link" to={href("unscheduled")}>
-                {d.unscheduled.count} without a delivery date /{" "}
-                {money(d.unscheduled.value)}
-              </Link>
-              <span className="muted text-sm">
-                {d.delayed} past their delivery date
-              </span>
-            </div>
-          </section>
-          <div className="grid xl:grid-cols-2 gap-5">
+            </section>
+          </div>
+          <div className="dashboard-insights-grid">
+            <section
+              className="panel section-card"
+              aria-label="Delivery overview"
+            >
+              <div className="card-title-row mb-4">
+                <div>
+                  <span className="dashboard-eyebrow">
+                    Upcoming commitments
+                  </span>
+                  <h2>Delivery overview</h2>
+                </div>
+                <CalendarDays size={19} className="muted" aria-hidden="true" />
+              </div>
+              <div className="dashboard-delivery-list">
+                {sectionLink("due_this_month", d.due_this_month)}
+                {sectionLink("due_next_month", d.due_next_month)}
+                {sectionLink("due_after_next_month", d.due_after_next_month)}
+              </div>
+              <div className="dashboard-delivery-notes">
+                <Link className="text-link" to={href("overdue")}>
+                  {d.overdue.count} due before this month /{" "}
+                  {money(d.overdue.value)}
+                </Link>
+                <Link className="text-link" to={href("unscheduled")}>
+                  {d.unscheduled.count} without a delivery date /{" "}
+                  {money(d.unscheduled.value)}
+                </Link>
+                <span className="muted text-sm">
+                  {d.delayed} past their delivery date
+                </span>
+              </div>
+            </section>
             <section className="chart-card min-w-0">
               <div className="card-title-row mb-4">
                 <h2>Job status distribution</h2>
@@ -416,7 +509,7 @@ export default function Dashboard() {
               </div>
               {d.total_orders ? (
                 <>
-                  <div className="h-56">
+                  <div className="dashboard-donut">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
                         <Pie
@@ -435,7 +528,7 @@ export default function Dashboard() {
                       </PieChart>
                     </ResponsiveContainer>
                   </div>
-                  <div className="flex flex-wrap gap-4">
+                  <div className="dashboard-status-legend">
                     {d.status_distribution.map((item, i) => (
                       <Link
                         key={item.status}
@@ -458,48 +551,11 @@ export default function Dashboard() {
                 />
               )}
             </section>
-            <section className="chart-card min-w-0">
-              <div className="card-title-row mb-4">
-                <div>
-                  <h2>Monthly delivery overview</h2>
-                  <p className="muted text-sm">
-                    Pending job count / next 12 months
-                  </p>
-                </div>
-              </div>
-              {d.due_by_month.some((month) => month.count > 0) ? (
-                <div className="h-64">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={d.due_by_month}>
-                      <CartesianGrid vertical={false} stroke="var(--line)" />
-                      <XAxis
-                        dataKey="month"
-                        tick={{ fontSize: 10, fill: "var(--muted)" }}
-                      />
-                      <YAxis
-                        allowDecimals={false}
-                        width={35}
-                        tick={{ fill: "var(--muted)", fontSize: 11 }}
-                      />
-                      <Tooltip contentStyle={tooltipStyle} />
-                      <Bar
-                        dataKey="count"
-                        name="Pending jobs"
-                        fill={colors[0]}
-                        radius={[6, 6, 0, 0]}
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              ) : (
-                <EmptyState
-                  title="No upcoming deliveries"
-                  description="Scheduled pending jobs within the next 12 months will appear here."
-                />
-              )}
-            </section>
           </div>
-          <section aria-label="Production overview">
+          <section
+            className="dashboard-production"
+            aria-label="Production overview"
+          >
             <div className="card-title-row mb-4">
               <h2>Production overview</h2>
               <span className="muted text-sm">
@@ -509,7 +565,10 @@ export default function Dashboard() {
             <div className="grid lg:grid-cols-3 gap-5">
               {(["not_taken_up", "planned", "in_production"] as const).map(
                 (key) => (
-                  <section key={key} className="panel section-card min-w-0">
+                  <section
+                    key={key}
+                    className={`panel section-card dashboard-production-card production-${key}`}
+                  >
                     <div className="card-title-row">
                       <h3>{labels[key]}</h3>
                       <Link
@@ -564,72 +623,77 @@ export default function Dashboard() {
               </p>
             )}
           </section>
-          <section aria-label="Production performance">
-            <h2 className="mb-4">Production performance</h2>
-            <div className="grid md:grid-cols-3 gap-4">
-              {sectionLink(
-                "completed_last_month_dispatched",
-                d.completed_last_month_dispatched,
+          <div className="dashboard-bottom-grid">
+            <section
+              className="dashboard-performance"
+              aria-label="Production performance"
+            >
+              <h2 className="mb-4">Production performance</h2>
+              <div className="grid md:grid-cols-3 gap-4">
+                {sectionLink(
+                  "completed_last_month_dispatched",
+                  d.completed_last_month_dispatched,
+                )}
+                {sectionLink("completed_this_month", d.completed_this_month)}
+                {sectionLink("in_production", d.in_production)}
+              </div>
+              <p className="muted text-sm mt-3">
+                Completion months use recorded status transitions. Last month's
+                output requires both completion and dispatch in that month.{" "}
+                {d.completion_date_unknown > 0
+                  ? `${d.completion_date_unknown} completed jobs have no recorded completion date and are excluded from monthly performance.`
+                  : ""}
+              </p>
+            </section>
+            <section className="chart-card min-w-0">
+              <div className="card-title-row mb-4">
+                <div>
+                  <h2>Job-wise order values</h2>
+                  <p className="muted text-sm">
+                    10 largest matching orders / INR
+                  </p>
+                </div>
+                <Link className="text-link" to={href("all")}>
+                  View all jobs
+                </Link>
+              </div>
+              {values.length ? (
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={values}>
+                      <CartesianGrid vertical={false} stroke="var(--line)" />
+                      <XAxis
+                        dataKey="name"
+                        tick={{ fontSize: 10, fill: "var(--muted)" }}
+                      />
+                      <YAxis
+                        width={55}
+                        tickFormatter={compact}
+                        tick={{ fontSize: 11, fill: "var(--muted)" }}
+                      />
+                      <Tooltip
+                        contentStyle={tooltipStyle}
+                        formatter={(value) => money(String(value))}
+                      />
+                      <Bar
+                        dataKey="value"
+                        name="PO value"
+                        fill={colors[0]}
+                        radius={[6, 6, 0, 0]}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <EmptyState
+                  title="No order values to display"
+                  description="Matching jobs will appear here with their purchase order values."
+                />
               )}
-              {sectionLink("completed_this_month", d.completed_this_month)}
-              {sectionLink("in_production", d.in_production)}
-            </div>
-            <p className="muted text-sm mt-3">
-              Completion months use recorded status transitions. Last month's
-              output requires both completion and dispatch in that month.{" "}
-              {d.completion_date_unknown > 0
-                ? `${d.completion_date_unknown} completed jobs have no recorded completion date and are excluded from monthly performance.`
-                : ""}
-            </p>
-          </section>
-          <section className="chart-card min-w-0">
-            <div className="card-title-row mb-4">
-              <div>
-                <h2>Job-wise order values</h2>
-                <p className="muted text-sm">
-                  10 largest matching orders / INR
-                </p>
-              </div>
-              <Link className="text-link" to={href("all")}>
-                View all jobs
-              </Link>
-            </div>
-            {values.length ? (
-              <div className="h-64">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={values}>
-                    <CartesianGrid vertical={false} stroke="var(--line)" />
-                    <XAxis
-                      dataKey="name"
-                      tick={{ fontSize: 10, fill: "var(--muted)" }}
-                    />
-                    <YAxis
-                      width={55}
-                      tickFormatter={compact}
-                      tick={{ fontSize: 11, fill: "var(--muted)" }}
-                    />
-                    <Tooltip
-                      contentStyle={tooltipStyle}
-                      formatter={(value) => money(String(value))}
-                    />
-                    <Bar
-                      dataKey="value"
-                      name="PO value"
-                      fill={colors[0]}
-                      radius={[6, 6, 0, 0]}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            ) : (
-              <EmptyState
-                title="No order values to display"
-                description="Matching jobs will appear here with their purchase order values."
-              />
-            )}
-          </section>
+            </section>
+          </div>
           <section
-            className="panel section-card"
+            className="panel section-card dashboard-records"
             aria-label="Dashboard job records"
             id="dashboard-records"
           >
@@ -769,6 +833,6 @@ export default function Dashboard() {
           </section>
         </div>
       )}
-    </>
+    </div>
   );
 }
