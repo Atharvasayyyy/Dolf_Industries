@@ -1,5 +1,27 @@
 # Deployment
 
+## Upgrading an existing database
+
+1. Stop writes; take and test a custom-format `pg_dump` backup as described below. Never rely on a migration downgrade as a data backup.
+2. From `backend`, record `alembic current` and `alembic heads`. Review every intervening migration; do not stamp a drifted schema to bypass upgrades.
+3. Run `alembic upgrade head` using the migration login; keep failure output for constraint violations and resolve reported data explicitly before retrying.
+4. Verify the queries below, then start the matching backend and check `GET /health/ready`. It returns only `{"status":"ok"}` (200) or `{"status":"migration_mismatch"}` (503). Docker uses readiness, so migration drift makes the container unhealthy. `/health` remains process liveness.
+5. Test login, permission revocation, system-role protection, staff provisioning and audit writes on a restored isolated copy before opening traffic.
+6. For rollback, stop writes, roll back the application image and use the tested backup restore (`pg_restore --clean --if-exists --dbname "$RESTORE_DATABASE_URL" before-cr2a.dump`). A schema-only rollback may use `alembic downgrade <recorded-revision>` after reviewing data effects; 0013 rollback restores the insecure former ACLs and must happen behind blocked REST access. Verify readiness against the rolled-back code before restarting traffic.
+
+```sql
+SELECT version_num FROM public.alembic_version;
+SELECT conrelid::regclass,conname,pg_get_constraintdef(oid)
+FROM pg_constraint WHERE connamespace='public'::regnamespace;
+SELECT tgrelid::regclass,tgname,tgenabled FROM pg_trigger
+WHERE NOT tgisinternal AND tgrelid IN ('public.roles'::regclass,
+  'public.role_permissions'::regclass,'public.profiles'::regclass,'public.audit_logs'::regclass);
+SELECT to_regprocedure('public.provision_staff_profile()'),
+  to_regprocedure('public.protect_system_role()'),
+  to_regprocedure('public.protect_system_grants()'),to_regprocedure('public.protect_last_admin()');
+SELECT tgname,tgenabled FROM pg_trigger WHERE tgname IN ('provision_staff_profile','remove_staff_profile');
+```
+
 ## Apply to the deployed database (CR2A-1; operator checklist)
 
 Implementation and tests use only disposable local PostgreSQL/Supabase. No deployed database was accessed.

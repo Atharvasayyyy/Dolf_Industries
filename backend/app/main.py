@@ -2,9 +2,10 @@ import logging
 import time
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from starlette.responses import Response
+from sqlalchemy.orm import Session
+from starlette.responses import JSONResponse, Response
 
 from app.api.v1 import (
     access,
@@ -20,7 +21,9 @@ from app.api.v1 import (
 from app.core.config import settings
 from app.core.errors import install_errors
 from app.core.logging import configure_logging
+from app.deps.db import get_db
 from app.schemas.admin import ErrorResponse, Message
+from app.services.readiness import migration_matches
 
 configure_logging()
 app = FastAPI(
@@ -96,6 +99,13 @@ async def request_log(request: Request, call_next: object) -> Response:
 @app.get("/health", response_model=Message)
 def health() -> Message:
     return Message(message="ok")
+
+
+@app.get('/health/ready')
+def ready(db: Session = Depends(get_db)) -> JSONResponse:
+    matches = migration_matches(db)
+    return JSONResponse({'status':'ok' if matches else 'migration_mismatch'},
+                        status_code=200 if matches else 503)
 
 
 for router in (
