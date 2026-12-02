@@ -527,6 +527,7 @@ def test_direct_metadata_reads_also_require_parent_permissions(db, admin, docume
     # A disposable, non-superuser database role makes PostgreSQL enforce RLS.
     role_name = "doc_rls_" + uuid4().hex[:12]
     db.execute(text(f"CREATE ROLE {role_name} NOLOGIN"))
+    db.execute(text(f"GRANT {role_name} TO CURRENT_USER"))
     db.execute(text(f"GRANT USAGE ON SCHEMA public TO {role_name}"))
     db.execute(
         text(
@@ -534,7 +535,7 @@ def test_direct_metadata_reads_also_require_parent_permissions(db, admin, docume
         )
     )
     db.execute(
-        text("SELECT set_config('app.current_user_id', :uid, true)"), {"uid": str(profile.id)}
+        text("SELECT set_config('request.jwt.claim.sub', :uid, true)"), {"uid": str(profile.id)}
     )
     try:
         db.execute(text(f"SET LOCAL ROLE {role_name}"))
