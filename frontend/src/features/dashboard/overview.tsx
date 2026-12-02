@@ -36,6 +36,7 @@ import { EmptyState } from "../../components/empty-state";
 import { TableScroll } from "../../components/table-scroll";
 import { Pagination } from "../../components/pagination";
 import { StatusBadge } from "../../components/status-badge";
+import { MonthlyDeliveries } from "./monthly-deliveries";
 
 const colors = ["#df3543", "#e6b151", "#3f9d79", "#8590a4"];
 const labels: Record<string, string> = {
@@ -427,47 +428,7 @@ export default function Dashboard() {
                 Orders on hand exclude completed, cancelled and dispatched jobs.
               </p>
             </section>
-            <section className="chart-card dashboard-monthly">
-              <div className="card-title-row mb-4">
-                <div>
-                  <h2>Monthly delivery overview</h2>
-                  <p className="muted text-sm">
-                    Pending job count / next 12 months
-                  </p>
-                </div>
-              </div>
-              {d.due_by_month.some((month) => month.count > 0) ? (
-                <div className="dashboard-delivery-chart">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={d.due_by_month}>
-                      <CartesianGrid vertical={false} stroke="var(--line)" />
-                      <XAxis
-                        dataKey="month"
-                        tick={{ fontSize: 10, fill: "var(--muted)" }}
-                      />
-                      <YAxis
-                        allowDecimals={false}
-                        width={35}
-                        tick={{ fill: "var(--muted)", fontSize: 11 }}
-                      />
-                      <Tooltip contentStyle={tooltipStyle} />
-                      <Bar
-                        dataKey="count"
-                        name="Pending jobs"
-                        fill={colors[0]}
-                        radius={[9, 9, 0, 0]}
-                        maxBarSize={38}
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              ) : (
-                <EmptyState
-                  title="No upcoming deliveries"
-                  description="Scheduled pending jobs within the next 12 months will appear here."
-                />
-              )}
-            </section>
+            <MonthlyDeliveries months={d.due_by_month}/>
           </div>
           <div className="dashboard-insights-grid">
             <section
@@ -623,7 +584,6 @@ export default function Dashboard() {
               </p>
             )}
           </section>}
-          <div className="dashboard-bottom-grid">
             {can("production") && <section
               className="dashboard-performance"
               aria-label="Production performance"
@@ -645,6 +605,7 @@ export default function Dashboard() {
                   : ""}
               </p>
             </section>}
+          <div className="dashboard-bottom-grid">
             <section className="chart-card min-w-0">
               <div className="card-title-row mb-4">
                 <div>
@@ -691,7 +652,6 @@ export default function Dashboard() {
                 />
               )}
             </section>
-          </div>
           <section
             className="panel section-card dashboard-records"
             aria-label="Dashboard job records"
@@ -831,6 +791,7 @@ export default function Dashboard() {
               }}
             />
           </section>
+          </div>
         </div>
       )}
     </div>

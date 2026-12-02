@@ -14,6 +14,7 @@ import { Modal } from '../../components/confirm-dialog';
 import { Button } from '../../components/ui/button';
 import { PermissionMatrix } from '../../components/permission-matrix';
 import { UnsavedChanges } from '../../components/unsaved-changes';
+import { useDiscardChanges } from '../../hooks/useUnsaved';
 import './rbac-admin.css';
 
 const column=createColumnHelper<Role>();
@@ -45,12 +46,13 @@ function RoleEditor({role,groups,loading,catalogueError,onClose,onSaved}:{role:R
   const [name,setName]=useState(role?.name??'');const [description,setDescription]=useState(role?.description??'');const [ids,setIds]=useState([...(role?.permission_ids??[])].sort());const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [nameError,setNameError]=useState('');
   const locked=!!role?.is_system;const own=role?.id===me?.role.id;const editable=role?can('roles','edit')&&!locked&&!own:can('roles','create');
   const dirty=name!==(role?.name??'')||description!==(role?.description??'')||JSON.stringify(ids)!==JSON.stringify([...(role?.permission_ids??[])].sort());
-  function close(){if(!busy&&(!dirty||window.confirm('Discard unsaved role changes?')))onClose();}
+  const { requestDiscard, dialog: discardDialog } = useDiscardChanges(dirty);
+  function close(){if(!busy)requestDiscard(onClose);}
   async function save(event:React.FormEvent){event.preventDefault();if(!editable||busy||loading||catalogueError)return;if(!name.trim()||name.trim().length>200){setNameError('Enter a role name from 1 to 200 characters.');return;}setBusy(true);setError('');setNameError('');try{await send(role?`/roles/${role.id}`:'/roles',role?'PUT':'POST',{name:name.trim(),description:description.trim()||null,permission_ids:ids});toast.success(role?'Role updated':'Role created');await onSaved();}catch(e){const problem=e as ApiError;const field=problem.details?.find(item=>item.field==='name');if(field)setNameError(field.message);setError(problem.message||'Unable to save role');toast.error(problem.message||'Unable to save role');}finally{setBusy(false);}}
   return <><UnsavedChanges dirty={dirty&&!busy}/><Modal title={role?`Permissions · ${role.name}`:'Create role'} description="Changes apply to every member of this role on their next request." open onClose={close}><form className="rbac-form" onSubmit={event=>void save(event)}>
     {(locked||own||!editable)&&<p className="rbac-help">{locked?'Super Admin is a locked system role. Its name and permissions cannot be changed.':own?'You cannot edit the role assigned to your own account.':'Your role allows viewing permissions only.'}</p>}
     <div className="form-grid"><label className="field"><span>Role name</span><input autoFocus aria-label="Role name" maxLength={200} value={name} disabled={!editable||busy} aria-invalid={!!nameError} aria-describedby={nameError?'role-name-error':undefined} onChange={event=>setName(event.target.value)}/>{nameError&&<span id="role-name-error" className="field-error" role="alert">{nameError}</span>}</label><label className="field"><span>Description</span><input value={description} disabled={!editable||busy} onChange={event=>setDescription(event.target.value)}/></label></div>
     {loading?<p role="status">Loading permission catalogue...</p>:catalogueError?<p className="rbac-message" role="alert">{catalogueError}</p>:<PermissionMatrix groups={groups} value={ids} onChange={setIds} readOnly={!editable||busy} canGrant={permission=>!!me?.role.is_system||!!me?.permissions.includes(`${permission.module}.${permission.action}`)}/>}
     {error&&<p className="rbac-message" role="alert">{error}</p>}<div className="rbac-actions justify-end"><Button type="button" variant="outline" disabled={busy} onClick={close}>Cancel</Button><Button type="submit" disabled={!editable||busy||loading||!!catalogueError}>{busy?'Saving...':'Save role'}</Button></div>
-  </form></Modal></>;
+  </form></Modal>{discardDialog}</>;
 }

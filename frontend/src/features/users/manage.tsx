@@ -13,6 +13,7 @@ import { DataTable, FilterBar } from '../../components/data-table';
 import { Modal } from '../../components/confirm-dialog';
 import { StatusBadge } from '../../components/status-badge';
 import { UnsavedChanges } from '../../components/unsaved-changes';
+import { useDiscardChanges } from '../../hooks/useUnsaved';
 import { Button } from '../../components/ui/button';
 import '../roles/rbac-admin.css';
 
@@ -54,7 +55,8 @@ function StaffEditor({editor,roles,loading,rolesError,onClose,onSaved}:{editor:E
   const initial={name:row?.name??'',email:row?.email??'',role_id:row?.role_id??'',is_active:row?.is_active??true,password:'',confirm:''};
   const dirty=JSON.stringify(form)!==JSON.stringify(initial);
   const set=(key:keyof typeof form,value:string|boolean)=>setForm(old=>({...old,[key]:value}));
-  function close(){if(!busy&&(!dirty||window.confirm('Discard unsaved staff changes?')))onClose();}
+  const { requestDiscard, dialog: discardDialog } = useDiscardChanges(dirty);
+  function close(){if(!busy)requestDiscard(onClose);}
   async function save(event:React.FormEvent){event.preventDefault();if(busy||(editor.mode!=='reset'&&(loading||rolesError)))return;setError('');const invalid:Record<string,string>={};if(editor.mode!=='reset'){if(!form.name.trim()||form.name.trim().length>200)invalid.name='Enter a name from 1 to 200 characters.';if(!form.role_id)invalid.role_id='Choose an assigned role.';if(editor.mode==='create'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()))invalid.email='Enter a valid email address.';}if(editor.mode!=='edit'){if(form.password.length<12||form.password.length>128)invalid.password='Use 12 to 128 characters.';if(form.confirm!==form.password)invalid.confirm='Passwords do not match.';}setFieldErrors(invalid);if(Object.keys(invalid).length)return;setBusy(true);try{if(editor.mode==='create')await send('/users','POST',{name:form.name.trim(),email:form.email.trim().toLowerCase(),password:form.password,role_id:form.role_id});else if(editor.mode==='reset')await send(`/users/${row!.id}/reset-password`,'POST',{password:form.password});else await send(`/users/${row!.id}`,'PUT',{name:form.name.trim(),role_id:form.role_id,is_active:form.is_active});setForm(old=>({...old,password:'',confirm:''}));toast.success(editor.mode==='create'?'Staff user created':editor.mode==='reset'?'Staff password reset':'Staff account updated');await onSaved();}catch(e){const problem=e as ApiError;setError(problem.message||'Unable to save staff account');setFieldErrors(Object.fromEntries((problem.details??[]).map(item=>[item.field,item.message])));toast.error(problem.message||'Unable to save staff account');}finally{setBusy(false);}}
   const title=editor.mode==='create'?'Create staff user':editor.mode==='reset'?`Reset password · ${row?.name}`:`Edit staff · ${row?.name}`;
   return <><UnsavedChanges dirty={dirty&&!busy}/><Modal title={title} description={editor.mode==='reset'?'The new password replaces this staff member’s current password.':'Staff can sign in immediately with their assigned role.'} open onClose={close}><form className="rbac-form" onSubmit={event=>void save(event)}>
@@ -64,5 +66,5 @@ function StaffEditor({editor,roles,loading,rolesError,onClose,onSaved}:{editor:E
     {(own||last)&&<p className="rbac-help">{own?'Your own role and activation status are protected. ':''}{last?'This is the last active Super Admin. Add another active administrator before changing its role or status.':''}</p>}</>}
     {editor.mode!=='edit'&&<><PasswordField label="New password" value={form.password} onChange={value=>set('password',value)} disabled={busy}/><p className="rbac-help">Use at least 12 characters. A long, unique password is recommended.</p>{fieldErrors.password&&<p className="field-error" role="alert">{fieldErrors.password}</p>}<PasswordField label="Confirm password" value={form.confirm} onChange={value=>set('confirm',value)} disabled={busy}/>{fieldErrors.confirm&&<p className="field-error" role="alert">{fieldErrors.confirm}</p>}</>}
     {error&&<p className="rbac-message" role="alert">{error}</p>}<div className="rbac-actions justify-end"><Button type="button" variant="outline" disabled={busy} onClick={close}>Cancel</Button><Button type="submit" disabled={busy||(editor.mode!=='reset'&&(loading||!!rolesError))}>{busy?'Saving...':editor.mode==='create'?'Create staff account':editor.mode==='reset'?'Reset staff password':'Save staff changes'}</Button></div>
-  </form></Modal></>;
+  </form></Modal>{discardDialog}</>;
 }

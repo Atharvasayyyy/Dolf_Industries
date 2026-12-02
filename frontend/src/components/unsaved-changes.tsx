@@ -1,23 +1,20 @@
-import { useContext, useEffect } from 'react';
-import { UNSAFE_DataRouterContext, useBlocker } from 'react-router-dom';
+import { useContext, type MutableRefObject } from 'react';
+import { UNSAFE_DataRouterContext } from 'react-router-dom';
+import { useExitWarning, useUnsaved } from '../hooks/useUnsaved';
 
-function RouteChanges({dirty}:{dirty:boolean}) {
-  const blocker=useBlocker(dirty);
-  useEffect(()=>{
-    if(blocker.state==='blocked') {
-      if(window.confirm('Discard unsaved changes?'))blocker.proceed();
-      else blocker.reset();
-    }
-  },[blocker]);
+type Props = { dirty: boolean; savedRef?: MutableRefObject<boolean> };
+
+function RouteChanges({ dirty, savedRef }: Props) {
+  const { dialog } = useUnsaved(dirty, savedRef);
+  return dialog;
+}
+
+function ExitWarning({ dirty, savedRef }: Props) {
+  useExitWarning(dirty, savedRef);
   return null;
 }
 
-export function UnsavedChanges({dirty}:{dirty:boolean}) {
+export function UnsavedChanges(props: Props) {
   const router=useContext(UNSAFE_DataRouterContext);
-  useEffect(()=>{
-    const warn=(event:BeforeUnloadEvent)=>{if(dirty){event.preventDefault();event.returnValue='';}};
-    window.addEventListener('beforeunload',warn);
-    return()=>window.removeEventListener('beforeunload',warn);
-  },[dirty]);
-  return router?<RouteChanges dirty={dirty}/>:null;
+  return router ? <RouteChanges {...props}/> : <ExitWarning {...props}/>;
 }

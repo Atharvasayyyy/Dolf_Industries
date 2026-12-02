@@ -80,7 +80,6 @@ export default function Layout() {
       })}</nav>
       <div className="sidebar-bottom">
         <button className="profile-link" title={compact ? `${me?.name ?? 'My profile'} - My profile` : undefined} aria-label="My profile" onClick={() => go('/profile')}><span className="avatar">{me?.name.slice(0, 2).toUpperCase()}</span><span className="profile-copy"><strong>{me?.name}</strong><small>{me?.role.name}</small></span></button>
-        <button className="nav-item" title={compact ? 'Sign out' : undefined} aria-label="Sign out" onClick={() => void supabase?.auth.signOut()}><span className="nav-icon"><LogOut aria-hidden="true"/></span><span className="nav-label">Sign out</span></button>
         <button className="nav-item collapse-button" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed(!collapsed)}><span className="nav-icon">{collapsed ? <ArrowRightFromLine/> : <ArrowLeftToLine/>}</span><span className="nav-label">Collapse sidebar</span></button>
       </div>
     </aside>

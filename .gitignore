@@ -1,12 +1,60 @@
+# Local secrets (keep shareable environment templates)
 .env
+.env.*
+!.env.example
+!.env.*.example
+.private/
+
+# Dependencies, builds and caches
 .venv/
 node_modules/
 dist/
+build/
 __pycache__/
+*.py[cod]
+*.tsbuildinfo
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-*.pyc
+.cache/
+.vite/
+.vite-temp/
+
+# Documentation, screenshots and logs
+*.md
+*.png
+*.log
+logs/
+
+# Generated discovery/audit data and local Supabase instances
+/docs/AS_BUILT/
+/docs/AUDIT/evidence/
+/docs/AUDIT/e2e-rbac/
+/docs/AUDIT/local-supabase/
+/docs/AUDIT/openapi.json
+/docs/AUDIT/*.txt
+runtime/
+
+# Test reports and coverage output
 coverage/
+htmlcov/
 .coverage
-*.tsbuildinfo
+.coverage.*
+.nyc_output/
+/coverage.json
+/coverage.xml
+playwright-report/
+test-results/
+blob-report/
+
+# Local backups, temporary files and operating-system metadata
+backups/
+*.dump
+*.tmp
+*.bak
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
