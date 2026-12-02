@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createColumnHelper } from '@tanstack/react-table';
 import { Eye, EyeOff, KeyRound, Plus } from 'lucide-react';
@@ -25,14 +25,14 @@ export default function StaffManagement(){
   const list=useList<User>('/users',{role_id:roleFilter,is_active:active},{enabled:can('users')});
   const options=useQuery({queryKey:['staff-role-options'],queryFn:()=>api<RoleOption[]>('/users/role-options'),enabled:can('users')});
   const assignable=useQuery({queryKey:['assignable-roles'],queryFn:()=>api<Role[]>('/users/assignable-roles'),enabled:can('users')});
-  const manageable=(row:User)=>!!me?.role.is_system||(!row.is_super_admin&&(assignable.data??[]).some(role=>role.id===row.role_id));
+  const manageable=useCallback((row:User)=>!!me?.role.is_system||(!row.is_super_admin&&(assignable.data??[]).some(role=>role.id===row.role_id)),[me?.role.is_system,assignable.data]);
   const columns=useMemo(()=>[
     column.accessor('name',{header:'Staff member',cell:cell=><strong>{cell.getValue()}</strong>}),
     column.accessor('email',{header:'Email'}),
     column.accessor('role_name',{header:'Role',cell:cell=>cell.getValue()??options.data?.find(role=>role.id===cell.row.original.role_id)?.name??'Role not available'}),
     column.accessor('is_active',{header:'Status',cell:cell=><StatusBadge status={cell.getValue()?'active':'cancelled'}/>}),
     column.display({id:'actions',header:'Actions',cell:cell=>{const row=cell.row.original;const own=row.id===me?.id;const allowed=manageable(row);return <div className="rbac-actions">{row.is_last_active_super_admin&&<span className="rbac-lock">Last active Super Admin</span>}{can('users','edit')&&<><Button variant="outline" size="sm" disabled={!allowed} title={!allowed?'You cannot manage a more privileged account':own?'Your own role and activation cannot be changed':'Edit staff details'} onClick={()=>setEditor({mode:'edit',user:row})} aria-label={`Edit staff ${row.name}`}>Edit</Button><Button variant="ghost" size="sm" disabled={!allowed||own} title={own?'Use My profile to change your own password':!allowed?'Only a Super Admin can manage this account':'Reset staff password'} onClick={()=>setEditor({mode:'reset',user:row})} aria-label={`Reset password for ${row.name}`}><KeyRound size={16}/></Button></>}</div>;}}),
-  ],[can,me,assignable.data,options.data]);
+  ],[can,me,manageable,options.data]);
   if(!can('users'))return <div className="empty-state"><h1>403 · Access restricted</h1><p>Users view permission is required.</p></div>;
   return <><PageHeader title="Users" subtitle="Manage staff accounts, assigned roles and sign-in access">{can('users','create')&&<Button onClick={()=>setEditor({mode:'create'})}><Plus size={16}/>Create staff user</Button>}</PageHeader>
     <FilterBar search={list.search} onSearch={list.setSearch}><select aria-label="Filter staff by role" value={roleFilter} onChange={event=>{setRoleFilter(event.target.value);list.setPage(1);}}><option value="">All roles</option>{options.data?.map(role=><option key={role.id} value={role.id}>{role.name}</option>)}</select><select aria-label="Filter staff by status" value={active} onChange={event=>{setActive(event.target.value);list.setPage(1);}}><option value="">All statuses</option><option value="true">Active</option><option value="false">Inactive</option></select></FilterBar>

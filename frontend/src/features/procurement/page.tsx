@@ -104,7 +104,7 @@ export default function ProcurementPage() {
           .toLowerCase()
           .includes(search.toLowerCase()),
       ),
-    [materials.data, search],
+    [materials.data, search, can],
   );
   const filteredOrders = useMemo(
     () =>

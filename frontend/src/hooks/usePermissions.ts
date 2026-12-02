@@ -1,5 +1,8 @@
 import { useAuth } from './useAuth';
+import { useCallback } from 'react';
 export function usePermissions() {
   const { me } = useAuth();
-  return { can: (module: string, action = 'view') => Boolean(me?.permissions.includes(`${module}.${action}`)) };
+  const permissions=me?.permissions;
+  const can=useCallback((module:string,action='view')=>Boolean(permissions?.includes(`${module}.${action}`)),[permissions]);
+  return { can };
 }

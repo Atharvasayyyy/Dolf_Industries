@@ -94,7 +94,7 @@ export default function StoresPage() {
   );
   const jobMap = useMemo(
     () => new Map((can("jobs") ? jobs.data?.items ?? [] : []).map((x) => [x.id, x])),
-    [jobs.data],
+    [jobs.data, can],
   );
   const filteredTx = useMemo(
     () =>
