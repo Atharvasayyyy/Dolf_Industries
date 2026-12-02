@@ -27,7 +27,12 @@ def client(db, monkeypatch):
         "supabase_jwt_secret",
         "audit-only-signing-key-never-used-outside-disposable-tests",
     )
-    app.dependency_overrides[get_db] = lambda: db
+    def request_db():
+        # Match production's per-request rollback while retaining the test-owned
+        # outer transaction. Expected 409 conflicts must not poison later requests.
+        with db.begin_nested():
+            yield db
+    app.dependency_overrides[get_db] = request_db
     with TestClient(app) as value:
         yield value
     app.dependency_overrides.clear()
@@ -262,17 +267,23 @@ def test_jobs_export_does_not_leak_the_invoice_ledger(db, admin, client):
     response = client.get("/api/v1/exports/jobs", headers=headers(viewer))
     assert response.status_code == 200
     assert "invoiced_total" not in response.text and "123.45" not in response.text
+    search=client.get('/api/v1/search',params={'q':job.job_number},headers=headers(viewer))
+    assert search.status_code==200
+    assert search.json() and set(search.json()[0])=={'id','job_number','po_number'}
 
 
 def test_custom_untrusted_sql_role_cannot_forge_server_identity(db, admin):
-    name='rbac_untrusted_'+uuid4().hex[:12]
-    db.execute(text(f'CREATE ROLE {name} NOLOGIN'))
-    db.execute(text(f'GRANT {name} TO CURRENT_USER'))
-    db.execute(text(f'GRANT USAGE ON SCHEMA public TO {name}'))
-    db.execute(text("SELECT set_config('app.current_user_id',:id,true)"),{'id':str(admin.profile.id)})
+    name = "rbac_untrusted_" + uuid4().hex[:12]
+    db.execute(text(f"CREATE ROLE {name} NOLOGIN"))
+    db.execute(text(f"GRANT {name} TO CURRENT_USER"))
+    db.execute(text(f"GRANT USAGE ON SCHEMA public TO {name}"))
+    db.execute(
+        text("SELECT set_config('app.current_user_id',:id,true)"), {"id": str(admin.profile.id)}
+    )
     db.execute(text("SELECT set_config('request.jwt.claim.sub','',true)"))
     db.execute(text("SELECT set_config('request.jwt.claims','',true)"))
     try:
-        db.execute(text(f'SET LOCAL ROLE {name}'))
+        db.execute(text(f"SET LOCAL ROLE {name}"))
         assert not db.scalar(text("SELECT has_permission('roles','view')"))
-    finally:db.execute(text('RESET ROLE'))
+    finally:
+        db.execute(text("RESET ROLE"))

@@ -28,7 +28,7 @@ def production(db:DB, user:User, filters:Annotated[DashboardFilters, Query()]):r
 @router.get('/notifications',response_model=list[s.Notification],dependencies=[Depends(permit('dashboard','view'))])
 def notifications(db:DB,user:User):return [item for item in svc.notifications(db) if (item.kind=='stock' and 'stores.view' in user.permissions) or (item.kind!='stock' and 'jobs.view' in user.permissions)]
 @router.get('/search',dependencies=[Depends(permit('jobs','view'))])
-def search(q:str,db:DB):return [{'id':j.id,'job_number':j.job_number,'po_number':j.po_number} for j in svc._jobs(db,q)]
+def search(q:str,db:DB):return [{'id':j.id,'job_number':j.job_number,'po_number':j.po_number} for j,_customer in svc._jobs(db,q)]
 @router.get('/exports/jobs',dependencies=[Depends(permit('jobs','export'))])
 def export_jobs(db:DB,user:User,fmt:ExportFormat='csv',q:str=Query('',max_length=200)):
     rows=readable_payload(svc.account_jobs(db,q),user);audit(db,'jobs',user.profile.id,'EXPORT',user.profile.id,after={'filters':q,'rows':len(rows)});return export_file(rows,fmt,'jobs',[key for key in s.AccountJob.model_fields if key not in forbidden_fields(user)])
