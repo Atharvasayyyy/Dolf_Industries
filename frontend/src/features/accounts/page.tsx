@@ -53,7 +53,7 @@ export default function AccountsPage() {
     const blob = new Blob(['\ufeff' + rows.map(row => row.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `accounts-${tab === 'invoices' ? 'invoices' : 'jobs'}-${today}.csv`; link.click(); URL.revokeObjectURL(url);
   }
-  const canExport = tab === 'invoices' ? can('invoices','export') : can('jobs','export');
+  const canExport = can('accounts','export');
   const activeSelectedJob = selected ? allJobs.find(job => job.id === selected.job_id) : undefined;
   return <div className="accounts-workspace">
     <PageHeader title="Accounts" subtitle="Your orders, invoices and financial position at a glance.">

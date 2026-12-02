@@ -19,7 +19,7 @@ def me(db: DB, user: User) -> s.Me:
     return svc.me(db, user)
 
 
-@router.get("/permissions", response_model=dict[str, list[s.PermissionOut]], dependencies=[Depends(permit("permissions", "view"))], tags=["roles"])
+@router.get("/permissions", response_model=dict[str, list[s.PermissionOut]], dependencies=[Depends(permit("roles", "view"))], tags=["roles"])
 def permissions(db: DB) -> dict[str, list[s.PermissionOut]]:
     grouped: dict[str, list[s.PermissionOut]] = {}
     for p in repo.permissions(db):

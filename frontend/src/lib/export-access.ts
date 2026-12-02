@@ -23,6 +23,14 @@ export const exportSources = [
     description: "The complete stores ledger, including adjustments and units.",
     hint: "",
   },
+  {
+    key:"accounts",
+    label:"Accounts",
+    module:"accounts",
+    search:true,
+    description:"Job-wise financial totals from the existing accounts ledger.",
+    hint:"Job number, client or PO number",
+  },
 ] as const;
 export type ExportSource = (typeof exportSources)[number];
 export type ExportFormat = "csv" | "xlsx";

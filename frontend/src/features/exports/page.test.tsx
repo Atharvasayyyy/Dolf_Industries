@@ -73,7 +73,8 @@ test("stock export has no unsupported filters and concurrent download buttons ar
       }),
   );
   render(<Exports />);
-  expect(screen.getAllByRole("searchbox")).toHaveLength(2);
+  expect(screen.getAllByRole("searchbox")).toHaveLength(3);
+  expect(screen.getByLabelText('Accounts search')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Jobs search"), {
     target: { value: "JOB-1" },
   });

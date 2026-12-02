@@ -67,7 +67,7 @@ def update_tag(uid: UUID, tag_id: UUID, data: s.TagIn, db: DB) -> JobTag:
     return svc.save_tag(db, uid, data, tag_id)
 
 
-@router.delete("/{uid}/tags/{tag_id}", response_model=s.Message, dependencies=[Depends(permit("jobs", "edit"))])
+@router.delete("/{uid}/tags/{tag_id}", response_model=s.Message, dependencies=[Depends(permit("jobs", "delete"))])
 def remove_tag(uid: UUID, tag_id: UUID, db: DB) -> s.Message:
     svc.delete_tag(db, uid, tag_id)
     return s.Message(message="Tag removed")

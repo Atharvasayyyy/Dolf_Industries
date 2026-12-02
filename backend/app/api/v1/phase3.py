@@ -32,6 +32,11 @@ def search(q:str,db:DB):return [{'id':j.id,'job_number':j.job_number,'po_number'
 @router.get('/exports/jobs',dependencies=[Depends(permit('jobs','export'))])
 def export_jobs(db:DB,user:User,fmt:ExportFormat='csv',q:str=Query('',max_length=200)):
     rows=readable_payload(svc.account_jobs(db,q),user);audit(db,'jobs',user.profile.id,'EXPORT',user.profile.id,after={'filters':q,'rows':len(rows)});return export_file(rows,fmt,'jobs',[key for key in s.AccountJob.model_fields if key not in forbidden_fields(user)])
+@router.get('/exports/accounts',dependencies=[Depends(permit('accounts','export'))])
+def export_accounts(db:DB,user:User,fmt:ExportFormat='csv',q:str=Query('',max_length=200)):
+    rows=[item.model_dump(mode='json') for item in svc.account_jobs(db,q)]
+    audit(db,'jobs',user.profile.id,'ACCOUNTS_EXPORT',user.profile.id,after={'filters':q,'rows':len(rows)})
+    return export_file(rows,fmt,'accounts',list(s.AccountJob.model_fields))
 @router.get('/exports/invoices',dependencies=[Depends(permit('invoices','export'))])
 def export_invoices(db:DB,user:User,fmt:ExportFormat='csv',q:str=Query('',max_length=200)):
     rows=[x.model_dump(mode='json') for x in svc.account_invoices(db,q)];audit(db,'invoices',user.profile.id,'EXPORT',user.profile.id,after={'filters':q,'rows':len(rows)});return export_file(rows,fmt,'invoices',list(s.AccountInvoice.model_fields))

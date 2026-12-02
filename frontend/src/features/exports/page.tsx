@@ -83,7 +83,7 @@ export default function Exports() {
               </label>
             </div>
           </section>
-          <div className="grid lg:grid-cols-3 gap-5" aria-busy={!!busy}>
+          <div className={`grid gap-5 ${sources.length>1?'sm:grid-cols-2':''} ${sources.length===3?'xl:grid-cols-3':sources.length===4?'2xl:grid-cols-4':''}`} aria-busy={!!busy}>
             {sources.map((source) => (
               <section
                 className="panel section-card action-card min-w-0"
