@@ -6,7 +6,7 @@ import Roles from './features/roles/page';
 import Users from './features/users/page';
 
 const mocks=vi.hoisted(()=>({api:vi.fn(),send:vi.fn(),can:vi.fn(()=>true)}));
-vi.mock('./lib/api',()=>({api:mocks.api,send:mocks.send}));
+vi.mock('./lib/api',()=>({api:mocks.api,allRows:async()=>[],send:mocks.send}));
 vi.mock('./hooks/usePermissions',()=>({usePermissions:()=>({can:mocks.can})}));
 vi.mock('./hooks/useAuth',()=>({useAuth:()=>({me:{id:'11111111-1111-4111-8111-111111111111',role:{id:'22222222-2222-4222-8222-222222222222',is_system:true},permissions:['roles.view','roles.create','roles.edit','roles.delete','users.view','users.create','users.edit']}})}));
 const clients:QueryClient[]=[];

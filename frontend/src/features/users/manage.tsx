@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createColumnHelper } from '@tanstack/react-table';
 import { Eye, EyeOff, KeyRound, Plus } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, ApiError, send } from '../../lib/api';
+import { allRows, ApiError, send } from '../../lib/api';
 import type { Role, User } from '../../lib/types';
 import { useList } from '../../hooks/useList';
 import { useAuth } from '../../hooks/useAuth';
@@ -24,8 +24,8 @@ export default function StaffManagement(){
   const {can}=usePermissions();const {me}=useAuth();const client=useQueryClient();
   const [roleFilter,setRoleFilter]=useState('');const [active,setActive]=useState('');const [editor,setEditor]=useState<Editor|null>(null);
   const list=useList<User>('/users',{role_id:roleFilter,is_active:active},{enabled:can('users')});
-  const options=useQuery({queryKey:['staff-role-options'],queryFn:()=>api<RoleOption[]>('/users/role-options'),enabled:can('users')});
-  const assignable=useQuery({queryKey:['assignable-roles'],queryFn:()=>api<Role[]>('/users/assignable-roles'),enabled:can('users')});
+  const options=useQuery({queryKey:['staff-role-options'],queryFn:()=>allRows<RoleOption>('/users/role-options'),enabled:can('users')});
+  const assignable=useQuery({queryKey:['assignable-roles'],queryFn:()=>allRows<Role>('/users/assignable-roles'),enabled:can('users')});
   const manageable=useCallback((row:User)=>!!me?.role.is_system||(!row.is_super_admin&&(assignable.data??[]).some(role=>role.id===row.role_id)),[me?.role.is_system,assignable.data]);
   const columns=useMemo(()=>[
     column.accessor('name',{header:'Staff member',cell:cell=><strong>{cell.getValue()}</strong>}),

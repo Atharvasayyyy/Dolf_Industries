@@ -30,7 +30,7 @@ def permissions(db: DB) -> dict[str, list[s.PermissionOut]]:
 @router.get("/roles", response_model=s.Page[s.RoleOut], dependencies=[Depends(permit("roles", "view"))], tags=["roles"])
 def roles(db: DB, p: Params) -> s.Page[s.RoleOut]:
     rows, total = repo.list_roles(db, p)
-    return s.Page(items=[svc.role_out(db, r) for r in rows], total=total, page=p.page, page_size=p.page_size)
+    return s.Page(items=svc.roles_out(db,rows), total=total, page=p.page, page_size=p.page_size)
 
 
 @router.get("/roles/{uid}", response_model=s.RoleOut, dependencies=[Depends(permit("roles", "view"))], tags=["roles"])
@@ -60,15 +60,17 @@ def users(db: DB, p: Params, role_id: UUID | None = None, is_active: bool | None
     return s.Page(items=svc.users_out(db,rows), total=total, page=p.page, page_size=p.page_size)
 
 
-@router.get('/users/assignable-roles',response_model=list[s.RoleOut],dependencies=[Depends(permit('users','view'))],tags=['users'])
-def assignable_roles(db:DB,user:User) -> list[s.RoleOut]:
-    return svc.assignable_roles(db,user)
+@router.get('/users/assignable-roles',response_model=s.Page[s.RoleOut],dependencies=[Depends(permit('users','view'))],tags=['users'])
+def assignable_roles(db:DB,user:User,p:Params) -> s.Page[s.RoleOut]:
+    rows,total=repo.paginate(db,svc.assignable_role_query(db,user).where(Role.name.ilike(f'%{p.q}%')),Role,p,{'name'})
+    return s.Page(items=svc.roles_out(db,rows),total=total,page=p.page,page_size=p.page_size)
 
 
-@router.get('/users/role-options',dependencies=[Depends(permit('users','view'))],tags=['users'])
-def staff_role_options(db:DB) -> list[dict[str, str | bool]]:
+@router.get('/users/role-options',response_model=s.Page[s.RoleChoice],dependencies=[Depends(permit('users','view'))],tags=['users'])
+def staff_role_options(db:DB,p:Params) -> s.Page[s.RoleChoice]:
     from sqlalchemy import select
-    return [{'id':str(role.id),'name':role.name,'is_system':role.is_system} for role in db.scalars(select(Role).order_by(Role.name))]
+    rows,total=repo.paginate(db,select(Role).where(Role.name.ilike(f'%{p.q}%')),Role,p,{'name'})
+    return s.Page(items=[s.RoleChoice.model_validate(role) for role in rows],total=total,page=p.page,page_size=p.page_size)
 
 
 @router.get("/users/{uid}", response_model=s.UserOut, dependencies=[Depends(permit("users", "view"))], tags=["users"])

@@ -1,4 +1,5 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { Pagination } from './pagination';
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
@@ -9,7 +10,7 @@ import {
   Upload,
 } from "lucide-react";
 import { api, send } from "../lib/api";
-import type { Attachment } from "../lib/types";
+import type { Attachment, Page } from "../lib/types";
 import {
   documentContentType,
   previewable,
@@ -58,6 +59,7 @@ export function AttachmentPanel({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [archived, setArchived] = useState(false);
+  const [page,setPage]=useState(1);
   const [selected, setSelected] = useState<Attachment | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<Attachment | null>(null);
   const [reason, setReason] = useState("");
@@ -69,15 +71,16 @@ export function AttachmentPanel({
   const abort = useRef<AbortController | null>(null);
   const canArchive =
     can("attachments", "delete") && can(modules[entityType] ?? "jobs", "edit");
-  const key = ["attachments", entityType, entityId, archived];
-  const query = useQuery({
+  const key = ["attachments", entityType, entityId, archived,page];
+  const pageQuery = useQuery({
     queryKey: key,
     queryFn: () =>
-      api<Attachment[]>(
-        `/attachments?entity_type=${encodeURIComponent(entityType)}&entity_id=${entityId}&include_archived=${archived}`,
+      api<Page<Attachment>>(
+        `/attachments?entity_type=${encodeURIComponent(entityType)}&entity_id=${entityId}&include_archived=${archived}&page=${page}`,
       ),
     enabled: allowed,
   });
+  const query={...pageQuery,data:pageQuery.data?.items};
   useEffect(() => () => abort.current?.abort(), []);
   async function refresh() {
     await client.invalidateQueries({
@@ -462,6 +465,7 @@ export function AttachmentPanel({
           )}
         </Modal>
       )}
+      <Pagination total={pageQuery.data?.total ?? 0} page={page} size={20} onPage={setPage} label="Documents"/>
     </section>
   );
 }

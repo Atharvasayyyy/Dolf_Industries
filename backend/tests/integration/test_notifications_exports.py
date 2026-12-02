@@ -119,7 +119,7 @@ def test_notification_rules_and_refresh_are_read_only_and_stable(db, admin, oper
         ("late", "delayed"),
         ("today", "due"),
         ("seven", "due"),
-        ("dispatched-due", "due"),
+
     }
     assert len({item.id for item in first}) == len(first)
     for item in first_jobs:
@@ -134,7 +134,7 @@ def test_notification_rules_and_refresh_are_read_only_and_stable(db, admin, oper
             one = client.get("/api/v1/notifications")
             two = client.get("/api/v1/notifications")
             assert one.status_code == two.status_code == 200
-            assert [item["id"] for item in one.json()] == [item["id"] for item in two.json()]
+            assert [item["id"] for item in one.json()["items"]] == [item["id"] for item in two.json()["items"]]
         with client_for(db, admin, {"jobs.view"}) as client:
             assert client.get("/api/v1/notifications").status_code == 403
     finally:

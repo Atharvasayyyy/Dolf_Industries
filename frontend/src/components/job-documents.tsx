@@ -1,6 +1,6 @@
 ﻿import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "../lib/api";
+import { allRows } from "../lib/api";
 import { usePermissions } from "../hooks/usePermissions";
 import { Button } from "./ui/button";
 import { AttachmentPanel } from "./attachment-panel";
@@ -21,7 +21,7 @@ export function JobDocuments({
   const [chosen, setChosen] = useState("");
   const query = useQuery({
     queryKey: ["document-contexts", jobId],
-    queryFn: () => api<Context[]>(`/attachments/contexts?job_id=${jobId}`),
+    queryFn: () => allRows<Context>(`/attachments/contexts?job_id=${jobId}`),
     enabled: can("attachments") && can("jobs"),
   });
   if (!can("attachments"))

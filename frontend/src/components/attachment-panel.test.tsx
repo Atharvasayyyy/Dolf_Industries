@@ -80,10 +80,10 @@ beforeEach(() => {
       Promise.resolve(
         path.includes("/download")
           ? { signed_url: "https://storage.example/signed", expires_in: 120 }
-          : rows.filter(
+          : {items:rows.filter(
               (item) =>
                 !item.archived_at || path.includes("include_archived=true"),
-            ),
+            ),total:rows.length,page:1,page_size:20},
       ),
     );
   mocks.send

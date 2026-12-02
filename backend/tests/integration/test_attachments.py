@@ -112,7 +112,7 @@ def test_upload_is_verified_before_listing_and_download_is_signed(db, admin, doc
         assert (
             client.get(
                 "/api/v1/attachments", params={"entity_type": "jobs", "entity_id": str(job.id)}
-            ).json()
+            ).json()['items']
             == []
         )
         assert client.get(f"/api/v1/attachments/{uid}/download").status_code == 404
@@ -126,7 +126,7 @@ def test_upload_is_verified_before_listing_and_download_is_signed(db, admin, doc
         assert uploaded.json()["uploaded_by_name"] == admin.profile.name
         listed = client.get(
             "/api/v1/attachments", params={"entity_type": "jobs", "entity_id": str(job.id)}
-        ).json()
+        ).json()['items']
         assert [item["id"] for item in listed] == [uid]
         assert listed[0]["uploaded_at"]
         link = client.get(f"/api/v1/attachments/{uid}/download")
@@ -338,13 +338,13 @@ def test_archive_is_audited_reversible_and_never_purges_storage(db, admin, docum
         assert (
             client.get(
                 "/api/v1/attachments", params={"entity_type": "jobs", "entity_id": str(job.id)}
-            ).json()
+            ).json()['items']
             == []
         )
         archived = client.get(
             "/api/v1/attachments",
             params={"entity_type": "jobs", "entity_id": str(job.id), "include_archived": "true"},
-        ).json()
+        ).json()['items']
         assert archived[0]["archive_reason"] == "Superseded drawing"
         assert (
             client.post(

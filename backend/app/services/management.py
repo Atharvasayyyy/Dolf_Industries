@@ -47,7 +47,7 @@ def section(rows: list[s.DashboardJob]) -> s.ManagementSection:
 
 
 def management_snapshot(
-    db: Session, filters: DashboardFilters | None = None
+    db: Session, filters: DashboardFilters | None = None, job_ids: list[UUID] | None = None
 ) -> s.ManagementDashboard:
     filters = filters or DashboardFilters()
     today = today_india()
@@ -73,6 +73,8 @@ def management_snapshot(
         .join(Customer, Customer.id == Job.customer_id)
         .outerjoin(invoices, invoices.c.job_id == Job.id)
     )
+    if job_ids is not None:
+        stmt = stmt.where(Job.id.in_(job_ids))
     if filters.q:
         stmt = stmt.where(Job.job_number.ilike(f"%{filters.q.strip()}%"))
     if filters.customer_id:

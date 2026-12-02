@@ -1,4 +1,3 @@
-from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -9,7 +8,9 @@ from app.deps.auth import User
 from app.deps.db import DB
 from app.deps.permissions import require_permission as permit
 from app.schemas import attachments as s
+from app.schemas.admin import Page
 from app.services import attachments as svc
+from app.utils.pagination import Params
 
 router = APIRouter(prefix="/attachments", tags=["attachments"])
 
@@ -25,17 +26,18 @@ def request_upload(data: s.AttachmentRequest, db: DB, user: User, response: Resp
 
 
 @router.get("/contexts", dependencies=[Depends(permit("attachments", "view"))])
-def contexts(job_id: UUID, db: DB, user: User) -> list[dict[str, Any]]:
-    return svc.contexts(db, user, job_id)
+def contexts(job_id: UUID, db: DB, user: User,p:Params) -> Page[dict[str,str]]:
+    rows=[row for row in svc.contexts(db,user,job_id) if p.q.lower() in row['label'].lower()]
+    return Page(items=rows[(p.page-1)*p.page_size:p.page*p.page_size],total=len(rows),page=p.page,page_size=p.page_size)
 
 
 @router.get(
-    "", response_model=list[s.AttachmentOut], dependencies=[Depends(permit("attachments", "view"))]
+    "", response_model=Page[s.AttachmentOut], dependencies=[Depends(permit("attachments", "view"))]
 )
 def attachments(
-    entity_type: s.EntityType, entity_id: UUID, db: DB, user: User, include_archived: bool = False
-) -> list[s.AttachmentOut]:
-    return svc.list_attachments(db, user, entity_type, entity_id, include_archived)
+    entity_type: s.EntityType, entity_id: UUID, db: DB, user: User,p:Params, include_archived: bool = False
+) -> Page[s.AttachmentOut]:
+    return svc.attachment_page(db,user,entity_type,entity_id,include_archived,p)
 
 
 @router.put(

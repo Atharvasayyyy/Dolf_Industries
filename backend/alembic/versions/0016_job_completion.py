@@ -1,6 +1,7 @@
 """CR2A-10: persist completion times from existing transition evidence."""
-from alembic import op
 from sqlalchemy import text
+
+from alembic import op
 
 revision = '0016'
 down_revision = '0015'

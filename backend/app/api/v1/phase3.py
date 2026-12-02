@@ -12,21 +12,36 @@ from app.services.management import DashboardFilters
 from app.services.export_files import ExportFormat, export_file
 from app.services.payload_access import forbidden_fields, readable_payload
 from starlette.responses import JSONResponse
+from app.utils.pagination import Params
+from app.schemas.admin import Page
+from app.services import accounts
+from app.services.accounts import AccountFilters
 
 router=APIRouter(tags=['phase3'])
-@router.get('/accounts/jobs',response_model=list[s.AccountJob],dependencies=[Depends(permit('accounts','view'))])
-def accounts_jobs(db:DB,q:str='',customer_id=None,status=None,date_from:date|None=None,date_to:date|None=None):return svc.account_jobs(db,q,customer_id,status,date_from,date_to)
-@router.get('/accounts/invoices',response_model=list[s.AccountInvoice],dependencies=[Depends(permit('accounts','view'))])
-def accounts_invoices(db:DB,q:str='',customer_id=None,date_from:date|None=None,date_to:date|None=None):return svc.account_invoices(db,q,customer_id,date_from,date_to)
+@router.get('/accounts/clients',response_model=Page[s.AccountClient],dependencies=[Depends(permit('accounts','view'))])
+def account_clients(db:DB,p:Params):
+    from sqlalchemy import select
+    from app.models.entities import Customer,Job
+    from app.repositories.admin import paginate
+    rows,total=paginate(db,select(Customer).where(~Customer.is_deleted,Customer.name.ilike(f'%{p.q}%'),
+        select(Job.id).where(Job.customer_id==Customer.id).exists()),Customer,p,{'name'})
+    return Page(items=[s.AccountClient.model_validate(row) for row in rows],total=total,page=p.page,page_size=p.page_size)
+@router.get('/accounts/jobs',response_model=Page[s.AccountJob],dependencies=[Depends(permit('accounts','view'))])
+def accounts_jobs(db:DB,p:Params,filters:Annotated[AccountFilters,Query()]):return accounts.jobs(db,filters,p)
+@router.get('/accounts/invoices',response_model=Page[s.AccountInvoice],dependencies=[Depends(permit('accounts','view'))])
+def accounts_invoices(db:DB,p:Params,filters:Annotated[AccountFilters,Query()]):return accounts.invoices(db,filters,p)
 @router.get('/accounts/summary',response_model=s.AccountsSummary,dependencies=[Depends(permit('accounts','view'))])
-def accounts_summary(db:DB):
-    rows=svc.account_jobs(db);return s.AccountsSummary(total_po_value=sum((x.po_value for x in rows),0),total_invoiced=sum((x.invoiced_total for x in rows),0),total_not_invoiced=sum((x.balance_not_invoiced for x in rows),0))
+def accounts_summary(db:DB,filters:Annotated[AccountFilters,Query()]):return accounts.summary(db,filters)
 @router.get('/dashboards/management',response_model=s.ManagementDashboard,dependencies=[Depends(permit('dashboard','view'))])
 def management(db:DB, user:User, filters:Annotated[DashboardFilters, Query()]):return JSONResponse(readable_payload(svc.management(db, filters),user))
 @router.get('/dashboards/production',response_model=s.ProductionDashboard,dependencies=[Depends(permit('dashboard','view'))])
 def production(db:DB, user:User, filters:Annotated[DashboardFilters, Query()]):return JSONResponse(readable_payload(svc.production(db, filters),user))
-@router.get('/notifications',response_model=list[s.Notification],dependencies=[Depends(permit('dashboard','view'))])
-def notifications(db:DB,user:User):return [item for item in svc.notifications(db) if (item.kind=='stock' and 'stores.view' in user.permissions) or (item.kind!='stock' and 'jobs.view' in user.permissions)]
+@router.get('/notifications',response_model=Page[s.Notification],dependencies=[Depends(permit('dashboard','view'))])
+def notifications(db:DB,user:User,p:Params,kind:str|None=None):
+    rows=[item for item in svc.notifications(db) if (item.kind=='stock' and 'stores.view' in user.permissions) or (item.kind!='stock' and 'jobs.view' in user.permissions)]
+    summary={'all':len(rows),'delayed':sum(item.kind=='delayed' for item in rows),'due':sum(item.kind=='due' for item in rows)}
+    rows=[item for item in rows if (not kind or item.kind==kind) and p.q.lower() in f'{item.job_number or ""} {item.customer_name or ""} {item.title} {item.message}'.lower()]
+    return Page(items=rows[(p.page-1)*p.page_size:p.page*p.page_size],total=len(rows),page=p.page,page_size=p.page_size,summary=summary)
 @router.get('/search',dependencies=[Depends(permit('jobs','view'))])
 def search(q:str,db:DB):return [{'id':j.id,'job_number':j.job_number,'po_number':j.po_number} for j,_customer in svc._jobs(db,q)]
 @router.get('/exports/jobs',dependencies=[Depends(permit('jobs','export'))])

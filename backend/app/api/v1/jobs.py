@@ -20,7 +20,7 @@ def jobs(db: DB, p: Params, status: s.Status | None = None, customer_id: UUID | 
          delivery_from: date | None = None, delivery_to: date | None = None, delayed: bool | None = None,
          due_this_month: bool = False, due_next_month: bool = False) -> s.Page[s.JobOut]:
     rows, total = repo.list_jobs(db, p, status, customer_id, delivery_from, delivery_to, delayed, due_this_month, due_next_month)
-    return s.Page(items=[svc.job_out(db, r) for r in rows], total=total, page=p.page, page_size=p.page_size)
+    return s.Page(items=svc.jobs_out(db,rows), total=total, page=p.page, page_size=p.page_size)
 
 
 @router.post("", response_model=s.JobOut, status_code=201, dependencies=[Depends(permit("jobs", "create"))])

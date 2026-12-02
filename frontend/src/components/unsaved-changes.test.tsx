@@ -11,7 +11,7 @@ import { Modal } from './confirm-dialog';
 import Wizard from '../features/jobs/wizard';
 
 const mocks = vi.hoisted(() => ({ allRows: vi.fn(), send: vi.fn() }));
-vi.mock('../lib/api', () => ({ ApiError: class extends Error {}, allRows: mocks.allRows, send: mocks.send }));
+vi.mock('../lib/api', () => ({ ApiError: class extends Error {}, allRows: mocks.allRows, api: async()=>({items:[{id:'customer-1',name:'Test customer'}],total:1,page:1,page_size:20}), send: mocks.send }));
 const routers: ReturnType<typeof createMemoryRouter>[] = [];
 const clients: QueryClient[] = [];
 let nativeConfirm: MockInstance<typeof window.confirm>;
@@ -193,8 +193,8 @@ test('shared edit form keeps protection after the API rejects a save', async () 
 test('the actual job wizard navigates after creation without a discard popup', async () => {
   open(<Wizard/>);
   fireEvent.change(screen.getByRole('textbox',{name:'Job Number *'}),{target:{value:'101/26-27'}});
-  await screen.findByRole('option', { name: 'Test customer' });
-  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'customer-1' } });
+  fireEvent.focus(screen.getByRole('combobox',{name:'Customer'}));
+  fireEvent.click(await screen.findByRole('option',{name:'Test customer'}));
   for (let step = 0; step < 4; step++) fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
   fireEvent.click(screen.getByRole('button', { name: 'Create job' }));
   expect(await screen.findByRole('heading', { name: 'Saved job' })).toBeInTheDocument();
@@ -204,8 +204,8 @@ test('the actual job wizard navigates after creation without a discard popup', a
 
 test('job wizard requires a manual number before progressing', async () => {
   open(<Wizard/>);
-  await screen.findByRole('option',{name:'Test customer'});
-  fireEvent.change(screen.getByRole('combobox'),{target:{value:'customer-1'}});
+  fireEvent.focus(screen.getByRole('combobox',{name:'Customer'}));
+  fireEvent.click(await screen.findByRole('option',{name:'Test customer'}));
   fireEvent.click(screen.getByRole('button',{name:'Continue'}));
   expect(screen.getByRole('alert')).toHaveTextContent('Job Number is required');
   expect(mocks.send).not.toHaveBeenCalled();

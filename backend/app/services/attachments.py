@@ -102,7 +102,8 @@ def request_upload(db: Session, user: Principal, data: s.AttachmentRequest) -> s
     job_id, _ = record_access(db, user, data.entity_type, data.entity_id)
     if job_id:
         from app.services.job_rules import writable_job
-        writable_job(db,job_id,'attachment')
+
+        writable_job(db, job_id, "attachment")
     if data.job_id is not None and data.job_id != job_id:
         raise AppError(422, "JOB_MISMATCH", "The selected record does not belong to that job")
     name = data.file_name
@@ -146,11 +147,12 @@ def get_attachment(
     if row is None:
         raise AppError(404, "NOT_FOUND", "Attachment not found")
     actual_job, module = record_access(db, user, row.entity_type, row.entity_id)
-    if action != 'view' and actual_job:
+    if action != "view" and actual_job:
         from app.services.job_rules import writable_job
-        writable_job(db,actual_job,'attachment')
+
+        writable_job(db, actual_job, "attachment")
     if lock:
-        db.refresh(row,with_for_update=True)
+        db.refresh(row, with_for_update=True)
     if actual_job != row.job_id:
         raise AppError(
             409, "INVALID_ATTACHMENT_LINK", "Attachment job association needs administrator review"
@@ -190,7 +192,9 @@ def validate_content(content: bytes, content_type: str) -> None:
         )
 
 
-def store_content(db: Session, user: Principal, uid: UUID, content: bytes, content_type: str) -> s.AttachmentOut:
+def store_content(
+    db: Session, user: Principal, uid: UUID, content: bytes, content_type: str
+) -> s.AttachmentOut:
     row, _ = get_attachment(db, user, uid, "create", lock=True)
     if row.uploaded_by != user.profile.id:
         raise AppError(403, "FORBIDDEN", "Only the uploader may complete this upload")
@@ -250,6 +254,21 @@ def store_content(db: Session, user: Principal, uid: UUID, content: bytes, conte
 def list_attachments(
     db: Session, user: Principal, entity_type: str, entity_id: UUID, include_archived: bool = False
 ) -> list[s.AttachmentOut]:
+    return attachment_rows(db, user, entity_type, entity_id, include_archived)[0]
+
+
+def attachment_page(
+    db: Session, user: Principal, entity_type: str, entity_id: UUID, include_archived: bool, p
+):
+    from app.schemas.admin import Page
+
+    rows, total = attachment_rows(db, user, entity_type, entity_id, include_archived, p)
+    return Page(items=rows, total=total, page=p.page, page_size=p.page_size)
+
+
+def attachment_rows(
+    db: Session, user: Principal, entity_type: str, entity_id: UUID, include_archived: bool, p=None
+):
     permission(user, "attachments")
     actual_job, _ = record_access(db, user, entity_type, entity_id)
     if include_archived:
@@ -266,12 +285,22 @@ def list_attachments(
     )
     if not include_archived:
         stmt = stmt.where(Attachment.archived_at.is_(None))
+    stmt = stmt.order_by(Attachment.created_at.desc(), Attachment.id)
+    if p is not None:
+        from app.repositories.phase2 import page_rows
+
+        if p.q:
+            stmt = stmt.where(Attachment.file_name.ilike(f"%{p.q}%"))
+        rows, total = page_rows(db, stmt, p)
+    else:
+        rows = list(db.execute(stmt))
+        total = len(rows)
     results = []
-    for row, name in db.execute(stmt.order_by(Attachment.created_at.desc(), Attachment.id)):
+    for row, name in rows:
         result = s.AttachmentOut.model_validate(row)
         result.uploaded_by_name = name
         results.append(result)
-    return results
+    return results, total
 
 
 def download(db: Session, user: Principal, uid: UUID, preview: bool = False) -> s.SignedDownload:

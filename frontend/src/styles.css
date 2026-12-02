@@ -445,3 +445,10 @@ button.summary-card { transition:box-shadow .15s,background .15s; }button.summar
   .modal { width:calc(100% - 24px); max-height:calc(100dvh - 24px); }.modal .grid.grid-cols-3 { grid-template-columns:minmax(0,1fr); }.production-chart { gap:16px; }.donut-wrap { width:140px; height:140px; }.chart-legend { min-width:110px; }.value-chart { height:200px; }.card-title-row { align-items:flex-start; }.card-title-row > .text-link { margin-top:4px; }.workspace-footer { flex-wrap:wrap; gap:4px 12px; }
 }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms!important; transition-duration:.01ms!important; } }
+/* Shared server-search picker, used by job/customer/material/supplier/PO forms. */
+.async-select{position:relative;min-width:0;width:100%}
+.async-select input{width:100%;min-width:0}
+.async-select-popover{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:50;max-height:280px;overflow-y:auto;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm,10px);box-shadow:0 12px 30px #0002}
+.async-select-popover [role=option]{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:8px;overflow-wrap:anywhere}
+.async-select-popover [role=option]:hover,.async-select-popover .is-active{background:var(--accent-soft);color:var(--accent)}
+.async-select-popover p{padding:8px 12px}

@@ -1,3 +1,5 @@
+import { AsyncSearchSelect } from '../../components/async-search-select';
+import { Pagination } from '../../components/pagination';
 import { usePermissions } from "../../hooks/usePermissions";
 import { AttachmentPanel } from "../../components/attachment-panel";
 import { Tabs } from "../../components/tabs";
@@ -5,10 +7,10 @@ import { EmptyState } from "../../components/empty-state";
 import { TableScroll } from "../../components/table-scroll";
 import { useMemo, useState } from "react";
 import { z } from "zod";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search, Pencil, Eye, Trash2 } from "lucide-react";
 import { api, send } from "../../lib/api";
-import type { Job, Material, PurchaseOrder, Supplier } from "../../lib/types";
+import type { Job, Material, PurchaseOrder, Supplier, Page } from "../../lib/types";
 import { money, date } from "../../lib/format";
 import { PageHeader } from "../../components/page-header";
 import { Button } from "../../components/ui/button";
@@ -71,23 +73,24 @@ export default function ProcurementPage() {
   );
   const [editing, setEditing] = useState<Supplier | Material | null>(null);
   const [selected, setSelected] = useState<PurchaseOrder | null>(null);
+  const [page,setPage]=useState(1);
+  const [size,setSize]=useState(20);
   const qc = useQueryClient();
-  const suppliers = useQuery({
-    queryKey: ["procurement-suppliers"],
-    queryFn: () => api<Supplier[]>("/suppliers"),
+  const suppliersPage = useQuery({placeholderData:keepPreviousData,
+    queryKey: ["procurement-suppliers",page,size,search],
+    queryFn: () => api<Page<Supplier>>(`/suppliers?page=${page}&page_size=${size}&q=${encodeURIComponent(search)}`),
   });
-  const materials = useQuery({
-    queryKey: ["procurement-materials"],
-    queryFn: () => api<Material[]>("/materials"), enabled: can("stores"),
+  const materialsPage = useQuery({placeholderData:keepPreviousData,
+    queryKey: ["procurement-materials",page,size,search],
+    queryFn: () => api<Page<Material>>(`/materials?page=${page}&page_size=${size}&q=${encodeURIComponent(search)}`), enabled: can("stores"),
   });
-  const jobs = useQuery({
-    queryKey: ["procurement-jobs"],
-    queryFn: () => api<{ items: Job[] }>("/jobs?page_size=100"), enabled: can("jobs"),
+  const ordersPage = useQuery({placeholderData:keepPreviousData,
+    queryKey: ["procurement-orders",page,size,search],
+    queryFn: () => api<Page<PurchaseOrder>>(`/purchase-orders?page=${page}&page_size=${size}&q=${encodeURIComponent(search)}`),
   });
-  const orders = useQuery({
-    queryKey: ["procurement-orders"],
-    queryFn: () => api<PurchaseOrder[]>("/purchase-orders"),
-  });
+  const suppliers={...suppliersPage,data:suppliersPage.data?.items};
+  const materials={...materialsPage,data:materialsPage.data?.items};
+  const orders={...ordersPage,data:ordersPage.data?.items};
   const filteredSuppliers = useMemo(
     () =>
       (suppliers.data ?? []).filter((x) =>
@@ -135,18 +138,7 @@ export default function ProcurementPage() {
       ],
     });
   }
-  const summary = {
-    total: orders.data?.length ?? 0,
-    open: (orders.data ?? []).filter((x) => x.status === "open").length,
-    partial: (orders.data ?? []).filter(
-      (x) => x.status === "partially_received",
-    ).length,
-    closed: (orders.data ?? []).filter((x) => x.status === "closed").length,
-    pending: (orders.data ?? []).reduce(
-      (n, x) => n + Number(x.pending_quantity || 0),
-      0,
-    ),
-  };
+  const summary={total:ordersPage.data?.total ?? 0,open:Number(ordersPage.data?.summary?.open ?? 0),partial:Number(ordersPage.data?.summary?.partially_received ?? 0),closed:Number(ordersPage.data?.summary?.closed ?? 0),pending:Number(ordersPage.data?.summary?.pending_quantity ?? 0)};
   return (
     <>
       <PageHeader
@@ -182,7 +174,7 @@ export default function ProcurementPage() {
       </PageHeader>
       <Tabs
         value={tab}
-        onChange={value => setTab(value as Tab)}
+        onChange={value => {setTab(value as Tab);setPage(1);setSearch('');}}
         items={[
           { value: "overview", label: "Overview" },
           { value: "suppliers", label: "Suppliers" },
@@ -199,7 +191,7 @@ export default function ProcurementPage() {
             aria-label={`Search ${tab}`}
             placeholder={`Search ${tab}`}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {setSearch(e.target.value);setPage(1);}}
           />
         </div>
       )}
@@ -440,6 +432,7 @@ export default function ProcurementPage() {
           )}
         </div>
       )}
+      <Pagination total={(tab==='suppliers'?suppliersPage:tab==='materials'?materialsPage:ordersPage).data?.total ?? 0} page={page} size={size} onPage={setPage} onSize={value=>{setSize(value);setPage(1);}} label="Procurement records"/>
       {modal === "supplier" && can("procurement", editing ? "edit" : "create") && (
         <Modal
           title={editing ? "Edit supplier" : "Add supplier"}
@@ -507,9 +500,6 @@ export default function ProcurementPage() {
       )}
       {modal === "po" && can("procurement","create") && (
         <PurchaseOrderModal
-          suppliers={suppliers.data ?? []}
-          materials={can("stores") ? materials.data ?? [] : []}
-          jobs={can("jobs") ? jobs.data?.items ?? [] : []}
           onClose={() => setModal(null)}
           onSaved={() => {
             setModal(null);
@@ -528,15 +518,9 @@ export default function ProcurementPage() {
 }
 
 function PurchaseOrderModal({
-  suppliers,
-  materials,
-  jobs,
   onClose,
   onSaved,
 }: {
-  suppliers: Supplier[];
-  materials: Material[];
-  jobs: Job[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -608,31 +592,11 @@ function PurchaseOrderModal({
         </label>
         <label className="field">
           <span>Supplier *</span>
-          <select
-            value={v.supplier_id}
-            onChange={(e) => setV({ ...v, supplier_id: e.target.value })}
-          >
-            <option value="">Select supplier</option>
-            {suppliers.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
-          </select>
+          <AsyncSearchSelect<Supplier> path="/suppliers" label="Supplier" value={v.supplier_id} onChange={value=>setV({...v,supplier_id:value})} optionLabel={row=>row.name} required/>
         </label>
         <label className="field">
           <span>Job</span>
-          <select
-            value={v.job_id}
-            onChange={(e) => setV({ ...v, job_id: e.target.value })}
-          >
-            <option value="">General stock</option>
-            {jobs.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.job_number} · {x.customer_name}
-              </option>
-            ))}
-          </select>
+          <AsyncSearchSelect<Job> path="/jobs" label="Job" value={v.job_id} onChange={value=>setV({...v,job_id:value})} optionLabel={row=>`${row.job_number} · ${row.customer_name}`}/>
         </label>
         <label className="field">
           <span>Delivery date</span>
@@ -689,23 +653,7 @@ function PurchaseOrderModal({
           <div className="form-grid mt-3" key={i}>
             <label className="field">
               <span>Material *</span>
-              <select
-                value={x.material_id}
-                onChange={(e) =>
-                  setItems(
-                    items.map((z, j) =>
-                      j === i ? { ...z, material_id: e.target.value } : z,
-                    ),
-                  )
-                }
-              >
-                <option value="">Select material</option>
-                {materials.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} · {m.specification}
-                  </option>
-                ))}
-              </select>
+              <AsyncSearchSelect<Material> path="/materials" label="Material" value={x.material_id} onChange={value=>setItems(items.map((item,index)=>index===i?{...item,material_id:value}:item))} optionLabel={row=>`${row.name} · ${row.specification}`} required/>
             </label>
             <label className="field">
               <span>Description</span>

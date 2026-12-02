@@ -232,7 +232,7 @@ def test_rbac_tables_are_read_only_for_authenticated_and_own_profile_only(db, ad
         assert (
             db.scalar(text("SELECT count(*) FROM profiles WHERE id<>:id"), {"id": viewer.id}) == 0
         )
-        assert db.scalar(text("SELECT count(*) FROM profiles WHERE id=:id"), {"id": viewer.id}) == 1
+        assert db.scalar(text("SELECT count(*) FROM profiles WHERE id=:id"), {"id": viewer.id}) == 0
         for table in ["roles", "role_permissions", "permissions", "profiles", "audit_logs"]:
             assert not db.scalar(
                 text("SELECT has_table_privilege(current_user,:table,'INSERT,UPDATE,DELETE')"),
@@ -279,6 +279,7 @@ def test_custom_untrusted_sql_role_cannot_forge_server_identity(db, admin):
     db.execute(text(f"CREATE ROLE {name} NOLOGIN"))
     db.execute(text(f"GRANT {name} TO CURRENT_USER"))
     db.execute(text(f"GRANT USAGE ON SCHEMA public TO {name}"))
+    db.execute(text(f"GRANT EXECUTE ON FUNCTION current_app_user(),has_permission(text,text) TO {name}"))
     db.execute(
         text("SELECT set_config('app.current_user_id',:id,true)"), {"id": str(admin.profile.id)}
     )

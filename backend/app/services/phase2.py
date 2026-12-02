@@ -10,7 +10,7 @@ from app.models.phase2 import *
 from app.schemas import phase2 as s
 from app.services.admin import audit
 from app.repositories import phase2 as repo
-from app.repositories.admin import get
+from app.repositories.admin import get, paginate
 from app.schemas.admin import Page
 from app.utils.pagination import ListParams
 from app.repositories.stock import balance as stock_balance
@@ -29,11 +29,11 @@ def list_rows(db:Session, model:type, q:str=''):
     if q and hasattr(model,'name'): stmt=stmt.where(model.name.ilike(f'%{q}%'))
     return list(db.scalars(stmt.order_by(model.created_at.desc())))
 def save_supplier(db:Session,data:s.SupplierIn,uid:UUID|None=None):
-    row=db.get(Supplier,uid) if uid else Supplier();
+    row=get(db,Supplier,uid) if uid else Supplier();
     for k,v in data.model_dump().items(): setattr(row,k,v)
     db.add(row);db.flush();return row
 def save_material(db:Session,data:s.MaterialIn,uid:UUID|None=None):
-    row=db.get(Material,uid) if uid else Material();
+    row=get(db,Material,uid) if uid else Material();
     for k,v in data.model_dump().items(): setattr(row,k,v)
     db.add(row);db.flush();return row
 def save_po(db:Session,data:s.POIn,uid:UUID|None=None):
@@ -53,21 +53,9 @@ def save_po(db:Session,data:s.POIn,uid:UUID|None=None):
     if uid: audit(db, 'purchase_orders', row.id, 'PURCHASE_ORDER_UPDATED', None, before, {'po_number': row.po_number, 'status': row.status})
     return row
 def po_out(db:Session,row:PurchaseOrder):
-    supplier = db.get(Supplier, row.supplier_id)
-    job = db.get(Job, row.job_id) if row.job_id else None
-    items=[]; total=Decimal(0)
-    received_by_material=dict(db.execute(select(StockTransaction.material_id,func.sum(StockTransaction.accepted_qty)).where(StockTransaction.purchase_order_id==row.id,StockTransaction.txn_type=='inward').group_by(StockTransaction.material_id)).all())
-    remaining=dict(received_by_material)
-    ordered_total=Decimal(0)
-    received_total=Decimal(0)
-    for item in db.scalars(select(PurchaseOrderItem).where(PurchaseOrderItem.purchase_order_id==row.id).order_by(PurchaseOrderItem.created_at,PurchaseOrderItem.id)):
-        ordered = item.quantity * item.item_rate; total += ordered
-        ordered_total += item.quantity
-        received = min(item.quantity,remaining.get(item.material_id,Decimal(0)))
-        remaining[item.material_id]=remaining.get(item.material_id,Decimal(0))-received
-        received_total += received
-        items.append(s.POItemOut.model_validate({k: getattr(item, k) for k in ('id','purchase_order_id','material_id','item_description','quantity','item_rate','created_at','updated_at')} | {'received_qty': received, 'pending_qty': max(item.quantity-received, Decimal(0)), 'total_amount': ordered}))
-    return s.POOut(**{k:getattr(row,k) for k in ('id','po_number','po_date','supplier_id','job_id','delivery_date','delivery_terms','payment_terms','insurance_scope','test_certificate_required','status','notes','created_at','updated_at')}, supplier_name=supplier.name if supplier else None, job_number=job.job_number if job else None, total_amount=total, received_quantity=received_total, pending_quantity=max(ordered_total-received_total,Decimal(0)), items=items)
+    from app.services.lists import po_outputs
+    return po_outputs(db,[row])[0]
+
 def _job_ok(db:Session,job_id:UUID):
     return writable_job(db,job_id,'stock_issue')
 def inward(db:Session,data:s.InwardIn,actor:UUID|None=None):

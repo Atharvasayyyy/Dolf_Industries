@@ -52,12 +52,34 @@ def audit(
 
 
 def role_out(db: Session, role: Role) -> s.RoleOut:
-    result = s.RoleOut.model_validate(role)
-    result.permission_ids = repo.role_permission_ids(db, role.id)
-    result.assigned_user_count = (
-        db.scalar(select(func.count()).select_from(Profile).where(Profile.role_id == role.id)) or 0
+    return roles_out(db, [role])[0]
+
+
+def roles_out(db: Session, roles: list[Role]) -> list[s.RoleOut]:
+    ids = [role.id for role in roles]
+    grants: dict[UUID, list[UUID]] = {uid: [] for uid in ids}
+    for role_id, permission_id in db.execute(
+        select(RolePermission.role_id, RolePermission.permission_id).where(
+            RolePermission.role_id.in_(ids)
+        )
+    ):
+        grants[role_id].append(permission_id)
+    counts = dict(
+        db.execute(
+            select(Profile.role_id, func.count())
+            .where(Profile.role_id.in_(ids))
+            .group_by(Profile.role_id)
+        ).all()
     )
-    return result
+    return [
+        s.RoleOut.model_validate(role).model_copy(
+            update={
+                "permission_ids": grants[role.id],
+                "assigned_user_count": counts.get(role.id, 0),
+            }
+        )
+        for role in roles
+    ]
 
 
 def me(db: Session, user: Principal) -> s.Me:
@@ -248,15 +270,21 @@ def reset_password(db: Session, uid: UUID, data: s.PasswordIn, actor: UUID) -> N
     )
 
 
+def assignable_role_query(db: Session, user: Principal):
+    _, role, grants = rbac.actor(db, user.profile.id)
+    stmt = select(Role)
+    if not role.is_system:
+        stmt = stmt.where(
+            ~Role.is_system,
+            ~select(RolePermission.permission_id)
+            .where(RolePermission.role_id == Role.id, RolePermission.permission_id.not_in(grants))
+            .exists(),
+        )
+    return stmt
+
+
 def assignable_roles(db: Session, user: Principal) -> list[s.RoleOut]:
-    result = []
-    for role in db.scalars(select(Role).order_by(Role.name)):
-        try:
-            rbac.assignable(db, user.profile.id, role)
-        except AppError:
-            continue
-        result.append(role_out(db, role))
-    return result
+    return roles_out(db, list(db.scalars(assignable_role_query(db, user).order_by(Role.name))))
 
 
 def users_out(db: Session, rows: list[Profile]) -> list[s.UserOut]:
@@ -344,9 +372,9 @@ def is_delayed(job: Job) -> bool:
     )
 
 
-def job_out(db: Session, job: Job) -> s.JobOut:
+def job_out(db: Session, job: Job, customer_name: str | None = None) -> s.JobOut:
     fields = {field: getattr(job, field) for field in s.JobIn.model_fields}
-    customer = db.get(Customer, job.customer_id)
+    customer = db.get(Customer, job.customer_id) if customer_name is None else None
     return s.JobOut(
         **fields,
         id=job.id,
@@ -356,8 +384,23 @@ def job_out(db: Session, job: Job) -> s.JobOut:
         dispatched_at=job.dispatched_at,
         completed_at=job.completed_at,
         delayed=is_delayed(job),
-        customer_name=customer.name if customer else "",
+        customer_name=customer_name
+        if customer_name is not None
+        else customer.name
+        if customer
+        else "",
     )
+
+
+def jobs_out(db: Session, jobs: list[Job]) -> list[s.JobOut]:
+    names = dict(
+        db.execute(
+            select(Customer.id, Customer.name).where(
+                Customer.id.in_([job.customer_id for job in jobs])
+            )
+        ).all()
+    )
+    return [job_out(db, job, names.get(job.customer_id, "")) for job in jobs]
 
 
 def job_detail(db: Session, uid: UUID, user: Principal) -> s.JobDetail:
@@ -372,7 +415,8 @@ def job_detail(db: Session, uid: UUID, user: Principal) -> s.JobDetail:
 
 def editable(db: Session, uid: UUID) -> Job:
     from app.services.job_rules import writable_job
-    return writable_job(db,uid,'job')
+
+    return writable_job(db, uid, "job")
 
 
 def save_job(db: Session, data: s.JobIn, uid: UUID | None = None) -> Job:
@@ -415,7 +459,7 @@ def change_status(db: Session, uid: UUID, data: s.StatusIn, actor: UUID) -> Job:
         )
     old = job.status
     job.status = data.status
-    job.completed_at = datetime.now(UTC) if data.status == 'completed' else None
+    job.completed_at = datetime.now(UTC) if data.status == "completed" else None
     db.flush()
     audit(
         db,
@@ -473,7 +517,8 @@ def delete_tag(db: Session, job_id: UUID, uid: UUID) -> None:
 
 def save_invoice(db: Session, job_id: UUID, data: s.InvoiceIn, uid: UUID | None = None) -> Invoice:
     from app.services.job_rules import writable_job
-    writable_job(db,job_id,'invoice')
+
+    writable_job(db, job_id, "invoice")
     row = repo.get(db, Invoice, uid, lock=True) if uid else Invoice(job_id=job_id)
     if row.job_id != job_id:
         raise AppError(404, "NOT_FOUND", "Invoice not found in this job")
@@ -486,7 +531,8 @@ def save_invoice(db: Session, job_id: UUID, data: s.InvoiceIn, uid: UUID | None 
 
 def delete_invoice(db: Session, job_id: UUID, uid: UUID) -> None:
     from app.services.job_rules import writable_job
-    writable_job(db,job_id,'invoice')
+
+    writable_job(db, job_id, "invoice")
     row = repo.get(db, Invoice, uid, lock=True)
     if row.job_id != job_id:
         raise AppError(404, "NOT_FOUND", "Invoice not found in this job")
@@ -496,13 +542,21 @@ def delete_invoice(db: Session, job_id: UUID, uid: UUID) -> None:
 
 def overview(db: Session) -> s.Overview:
     from app.services.management import management_snapshot
+
     snapshot = management_snapshot(db)
-    recent = db.scalars(select(Job).order_by(Job.updated_at.desc(),Job.id).limit(10)).all()
+    recent = db.scalars(select(Job).order_by(Job.updated_at.desc(), Job.id).limit(10)).all()
     return s.Overview(
-        total=snapshot.total_orders,active=snapshot.active,hold=snapshot.hold,
-        delayed=snapshot.delayed,completed=snapshot.completed,
+        total=snapshot.total_orders,
+        active=snapshot.active,
+        hold=snapshot.hold,
+        delayed=snapshot.delayed,
+        completed=snapshot.completed,
         active_order_value=snapshot.orders_on_hand.value,
-        due_this_month=snapshot.due_this_month.count,due_next_month=snapshot.due_next_month.count,
+        due_this_month=snapshot.due_this_month.count,
+        due_next_month=snapshot.due_next_month.count,
         due_after_next_month=snapshot.due_after_next_month.count,
-        not_taken_up=snapshot.not_taken_up.count,planned=snapshot.planned.count,
-        in_production=snapshot.in_production.count,recent_jobs=[job_out(db,job) for job in recent])
+        not_taken_up=snapshot.not_taken_up.count,
+        planned=snapshot.planned.count,
+        in_production=snapshot.in_production.count,
+        recent_jobs=jobs_out(db, list(recent)),
+    )

@@ -4,6 +4,7 @@
   render,
   screen,
   within,
+  waitFor,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -27,6 +28,15 @@ const alert: Notification = {
   delivery_date: "2026-12-01",
   read: false,
 };
+function respond(rows:Notification[]) {
+  mocks.api.mockImplementation(async(path:string)=>{
+    const params=new URL(path,'http://local.test').searchParams;
+    const visible=rows.filter(row=>row.kind!=='stock');
+    const selected=visible.filter(row=>(!params.get('kind')||row.kind===params.get('kind'))&&`${row.job_number} ${row.customer_name} ${row.title} ${row.message}`.toLowerCase().includes((params.get('q')||'').toLowerCase()));
+    const page=Number(params.get('page')||1),size=Number(params.get('page_size')||20);
+    return {items:selected.slice((page-1)*size,page*size),total:selected.length,page,page_size:size,summary:{all:visible.length,delayed:visible.filter(row=>row.kind==='delayed').length,due:visible.filter(row=>row.kind==='due').length}};
+  });
+}
 const clients: QueryClient[] = [];
 function open() {
   const client = new QueryClient({
@@ -44,7 +54,7 @@ function open() {
   );
 }
 beforeEach(() => {
-  mocks.api.mockReset().mockResolvedValue([alert]);
+  mocks.api.mockReset();respond([alert]);
   mocks.can
     .mockReset()
     .mockImplementation(
@@ -57,7 +67,7 @@ afterEach(() => {
 });
 
 test("job alerts show all backend fields and stable refresh replaces duplicate records", async () => {
-  mocks.api.mockResolvedValue([alert, { ...alert }]);
+  respond([alert, { ...alert }]);
   open();
   await screen.findByRole("region", { name: "Notification list" });
   expect(screen.getAllByRole("article")).toHaveLength(1);
@@ -87,7 +97,7 @@ test("job alerts show all backend fields and stable refresh replaces duplicate r
 
 test("supports filters and pagination, and only links to permitted modules", async () => {
   mocks.can.mockImplementation((module: string) => module === "dashboard");
-  mocks.api.mockResolvedValue(
+  respond(
     Array.from({ length: 25 }, (_, index): Notification => ({
       ...alert,
       id: `id-${index}`,
@@ -98,23 +108,23 @@ test("supports filters and pagination, and only links to permitted modules", asy
   );
   open();
   await screen.findByRole("region", { name: "Notification list" });
-  expect(screen.getAllByRole("article")).toHaveLength(20);
+  await waitFor(()=>expect(screen.getAllByRole("article")).toHaveLength(20));
   expect(screen.queryByRole("link")).toBeNull();
   fireEvent.click(
     screen.getByRole("button", { name: "Next notifications page" }),
   );
-  expect(screen.getAllByRole("article")).toHaveLength(5);
+  await waitFor(()=>expect(screen.getAllByRole("article")).toHaveLength(5));
   fireEvent.change(screen.getByLabelText("Notification type"), {
     target: { value: "due" },
   });
-  expect(screen.getAllByRole("article")).toHaveLength(12);
+  await waitFor(()=>expect(screen.getAllByRole("article")).toHaveLength(12));
   expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Search notifications"), {
     target: { value: "unmatched" },
   });
-  expect(screen.getByText("No matching notifications")).toBeInTheDocument();
+  expect(await screen.findByText("No matching notifications")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-  expect(screen.getAllByRole("article")).toHaveLength(20);
+  await waitFor(()=>expect(screen.getAllByRole("article")).toHaveLength(20));
   expect(
     within(screen.getByLabelText("Notification type")).queryByRole("option", {
       name: "Existing stock alerts",
@@ -135,7 +145,7 @@ test("shows loading, empty, error and retry states without fabricating alerts", 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Notifications unavailable",
   );
-  mocks.api.mockResolvedValue([]);
+  respond([]);
   fireEvent.click(screen.getByRole("button", { name: "Retry notifications" }));
   expect(
     await screen.findByText("No active notifications"),

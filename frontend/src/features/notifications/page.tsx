@@ -1,9 +1,9 @@
 ﻿import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CalendarClock, Package, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
-import type { Notification } from "../../lib/types";
+import type { Notification, Page } from "../../lib/types";
 import { date } from "../../lib/format";
 import { WorkspaceSummary } from "../../components/workspace-summary";
 import { PageHeader } from "../../components/page-header";
@@ -11,7 +11,6 @@ import { Button } from "../../components/ui/button";
 import { EmptyState } from "../../components/empty-state";
 import { Pagination } from "../../components/pagination";
 import { usePermissions } from "../../hooks/usePermissions";
-import { pageOf } from "../accounts/finance";
 
 export default function Notifications() {
   const { can } = usePermissions();
@@ -22,9 +21,9 @@ export default function Notifications() {
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(20);
   const [notice, setNotice] = useState("");
-  const query = useQuery({
-    queryKey: ["notifications"],
-    queryFn: () => api<Notification[]>("/notifications"),
+  const query = useQuery({placeholderData:keepPreviousData,
+    queryKey: ["notifications",page,size,search,kind],
+    queryFn: () => api<Page<Notification>>(`/notifications?page=${page}&page_size=${size}&q=${encodeURIComponent(search)}&kind=${kind}`),
     enabled: allowed,
     staleTime: 30000,
   });
@@ -32,7 +31,7 @@ export default function Notifications() {
   const alerts = useMemo(
     () =>
       [
-        ...new Map((query.data ?? []).map((item) => [item.id, item])).values(),
+        ...new Map((query.data?.items ?? []).map((item) => [item.id, item])).values(),
       ].filter(
         (item) =>
           item.kind === "delayed" ||
@@ -48,7 +47,7 @@ export default function Notifications() {
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
   );
-  const paged = pageOf(rows, page, size);
+  const paged = {rows};
   async function refresh() {
     setNotice("");
     const result = await query.refetch();
@@ -98,7 +97,7 @@ export default function Notifications() {
             items={[
               {
                 label: "All alerts",
-                value: alerts.length,
+                value: Number(query.data?.summary?.all ?? 0),
                 icon: Package,
                 selected: kind === "",
                 onSelect: () => {
@@ -109,7 +108,7 @@ export default function Notifications() {
               },
               {
                 label: "Delayed jobs",
-                value: alerts.filter((item) => item.kind === "delayed").length,
+                value: Number(query.data?.summary?.delayed ?? 0),
                 icon: AlertTriangle,
                 selected: kind === "delayed",
                 onSelect: () => {
@@ -120,7 +119,7 @@ export default function Notifications() {
               },
               {
                 label: "Jobs due soon",
-                value: alerts.filter((item) => item.kind === "due").length,
+                value: Number(query.data?.summary?.due ?? 0),
                 icon: CalendarClock,
                 selected: kind === "due",
                 onSelect: () => {
@@ -138,7 +137,7 @@ export default function Notifications() {
             <div className="card-title-row mb-4">
               <div>
                 <h2>Delivery notifications</h2>
-                <p className="muted text-sm">{rows.length} matching alerts</p>
+                <p className="muted text-sm">{query.data?.total ?? 0} matching alerts</p>
               </div>
               <Button
                 variant="ghost"
@@ -284,7 +283,7 @@ export default function Notifications() {
               />
             )}
             <Pagination
-              total={rows.length}
+              total={query.data?.total ?? 0}
               page={page}
               size={size}
               onPage={setPage}

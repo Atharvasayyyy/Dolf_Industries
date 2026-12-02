@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -11,7 +11,15 @@ vi.mock('../../hooks/usePermissions', () => ({ usePermissions: () => ({ can: moc
 const jobs: AccountJob[] = Array.from({length:25}, (_,index) => ({id:`job-${index}`,job_number:`JOB-${index+1}`,customer_name:index%2 ? 'Client B':'Client A',po_number:`PO-${index}`,po_value:'1000.00',payment_terms:null,invoiced_total:index===0?'250.00':'0.00',invoice_count:index===0?1:0,balance_not_invoiced:index===0?'750.00':'1000.00',status:index%2?'completed':'active',delivery_date:'2026-12-15'}));
 const invoices: AccountInvoice[] = [{id:'invoice-1',job_id:'job-0',invoice_number:'INV-1',invoice_date:'2026-12-01',amount:'250.00',job_number:'JOB-1',customer_name:'Client A',notes:'Payment against stage one'}];
 function respond(path:string) {
-  return Promise.resolve(path==='/accounts/jobs'?jobs:path==='/accounts/invoices'?invoices:{total_po_value:'25000.00',total_invoiced:'250.00',total_not_invoiced:'24750.00'});
+  const url=new URL(path,'http://local.test'); const params=url.searchParams;
+  if(url.pathname==='/accounts/clients')return Promise.resolve({items:[{id:'client-a',name:'Client A'},{id:'client-b',name:'Client B'}],total:2,page:1,page_size:20});
+  const selectedJobs=jobs.filter(job=>(!params.get('customer_id')||job.customer_name===(params.get('customer_id')==='client-b'?'Client B':'Client A'))&&(!params.get('status')||job.status===params.get('status')));
+  const ids=new Set(selectedJobs.map(job=>job.id));
+  const selectedInvoices=invoices.filter(invoice=>ids.has(invoice.job_id));
+  if(url.pathname==='/accounts/summary')return Promise.resolve({total_po_value:'25000.00',total_invoiced:'250.00',total_not_invoiced:'24750.00',total_jobs:selectedJobs.length,invoice_count:selectedInvoices.length,active_jobs:13,completed_jobs:12,next_delivery:'2026-12-15',matching_invoice_value:'250.00'});
+  const rows=url.pathname==='/accounts/jobs'?selectedJobs:selectedInvoices;
+  const page=Number(params.get('page')||1),size=Number(params.get('page_size')||20);
+  return Promise.resolve({items:rows.slice((page-1)*size,page*size),total:rows.length,page,page_size:size});
 }
 const clients: QueryClient[] = [];
 function renderPage() {
@@ -35,7 +43,7 @@ test('Accounts viewer gets real summary values and read-only invoice details wit
   expect(within(dialog).queryByRole('link')).toBeNull(); // No jobs.view permission was granted.
   fireEvent.click(within(dialog).getByRole('button',{name:'Close invoice'}));
   expect(screen.queryByRole('dialog')).toBeNull();
-  expect(mocks.api.mock.calls.every(([path])=>['/accounts/jobs','/accounts/invoices','/accounts/summary'].includes(path))).toBe(true);
+  expect(mocks.api.mock.calls.every(([path])=>['/accounts/jobs','/accounts/invoices','/accounts/summary'].includes(path.split('?')[0]))).toBe(true);
 });
 
 test('job pagination resets when client filters change and invoice filters follow job status', async () => {
@@ -43,14 +51,15 @@ test('job pagination resets when client filters change and invoice filters follo
   fireEvent.click(screen.getByRole('tab',{name:'Job finances'}));
   expect(within(screen.getByRole('region',{name:'Job finances'})).getAllByRole('row')).toHaveLength(21);
   fireEvent.click(screen.getByRole('button',{name:'Next jobs page'}));
-  expect(within(screen.getByRole('region',{name:'Job finances'})).getAllByRole('row')).toHaveLength(6);
-  fireEvent.change(screen.getByLabelText('Client'),{target:{value:'Client B'}});
+  await waitFor(()=>expect(within(screen.getByRole('region',{name:'Job finances'})).getAllByRole('row')).toHaveLength(6));
+  fireEvent.focus(screen.getByRole('combobox',{name:'Client'}));
+  fireEvent.click(await screen.findByRole('option',{name:'Client B'}));
+  await waitFor(()=>expect(within(screen.getByRole('region',{name:'Job finances'})).getAllByRole('row')).toHaveLength(13));
   expect(screen.getByText('Page 1 of 1')).toBeInTheDocument();
-  expect(within(screen.getByRole('region',{name:'Job finances'})).getAllByRole('row')).toHaveLength(13);
   fireEvent.click(screen.getByRole('button',{name:'Clear filters'}));
   fireEvent.change(screen.getByLabelText('Job status'),{target:{value:'completed'}});
   fireEvent.click(screen.getByRole('tab',{name:'Invoices'}));
-  expect(screen.getByText('No matching invoices')).toBeInTheDocument();
+  expect(await screen.findByText('No matching invoices')).toBeInTheDocument();
 });
 
 test('loading and query failures are never presented as zero financial totals', async () => {

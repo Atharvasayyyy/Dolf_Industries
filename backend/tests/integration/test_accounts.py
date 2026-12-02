@@ -98,11 +98,11 @@ def test_accounts_view_does_not_grant_invoice_mutations(db: Session, admin: Prin
         with TestClient(app) as client:
             response = client.get("/api/v1/accounts/jobs", params={"q": prefix})
             assert response.status_code == 200
-            assert len(response.json()) == 3
+            assert len(response.json()["items"]) == 3
             response = client.get("/api/v1/accounts/invoices", params={"q": prefix})
             assert response.status_code == 200
-            assert len(response.json()) == 5
-            assert {row["notes"] for row in response.json()} == {"Stage invoice", "Final invoice"}
+            assert len(response.json()["items"]) == 5
+            assert {row["notes"] for row in response.json()["items"]} == {"Stage invoice", "Final invoice"}
             summary = client.get("/api/v1/accounts/summary")
             assert summary.status_code == 200
             expected_po = expected_invoiced = expected_balance = Decimal(0)
@@ -115,7 +115,7 @@ def test_accounts_view_does_not_grant_invoice_mutations(db: Session, admin: Prin
             assert Decimal(summary.json()["total_po_value"]) == expected_po
             assert Decimal(summary.json()["total_invoiced"]) == expected_invoiced
             assert Decimal(summary.json()["total_not_invoiced"]) == expected_balance
-            invoice_id = response.json()[0]["id"]
+            invoice_id = response.json()["items"][0]["id"]
             payload = {"invoice_number": f"{prefix}-UNAUTHORIZED", "invoice_date": "2026-12-01", "amount": "1.00"}
             assert client.post(f"/api/v1/jobs/{jobs[0].id}/invoices", json=payload).status_code == 403
             assert client.put(f"/api/v1/jobs/{jobs[0].id}/invoices/{invoice_id}", json=payload).status_code == 403

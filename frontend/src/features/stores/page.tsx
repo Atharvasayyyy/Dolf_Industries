@@ -1,11 +1,13 @@
+import { AsyncSearchSelect } from '../../components/async-search-select';
+import { Pagination } from '../../components/pagination';
 import { AttachmentPanel } from "../../components/attachment-panel";
 import { Modal } from "../../components/confirm-dialog";
 import { usePermissions } from "../../hooks/usePermissions";
 import { Tabs } from "../../components/tabs";
 import { EmptyState } from "../../components/empty-state";
 import { TableScroll } from "../../components/table-scroll";
-import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -15,6 +17,7 @@ import {
 import { api, send } from "../../lib/api";
 import type {
   Job,
+  Page,
   Material,
   PurchaseOrder,
   StockBalance,
@@ -66,60 +69,25 @@ export default function StoresPage() {
   });
   const [jobId, setJobId] = useState("");
   const [message, setMessage] = useState("");
+  const [page,setPage]=useState(1);
+  const [size,setSize]=useState(20);
   const qc = useQueryClient();
-  const materials = useQuery({
-    queryKey: ["stores-materials"],
-    queryFn: () => api<Material[]>("/materials"),
+  const stockPage = useQuery({placeholderData:keepPreviousData,
+    queryKey: ["stores-stock",page,size,search,jobId],
+    queryFn: () => api<Page<StockBalance>>(`/stores/stock?page=${page}&page_size=${size}&q=${encodeURIComponent(search)}`),
   });
-  const jobs = useQuery({
-    queryKey: ["stores-jobs"],
-    queryFn: () => api<{ items: Job[] }>("/jobs?page_size=100"), enabled: can("jobs"),
-  });
-  const pos = useQuery({
-    queryKey: ["stores-pos"],
-    queryFn: () => api<PurchaseOrder[]>("/purchase-orders"), enabled: can("procurement"),
-  });
-  const stock = useQuery({
-    queryKey: ["stores-stock"],
-    queryFn: () => api<StockBalance[]>("/stores/stock"),
-  });
-  const tx = useQuery({
-    queryKey: ["stores-transactions"],
+  const txPage = useQuery({placeholderData:keepPreviousData,
+    queryKey: ["stores-transactions",page,size,search,jobId],
     queryFn: () =>
-      api<StockTransaction[]>("/stores/transactions?page_size=100"),
+      api<Page<StockTransaction>>(`/stores/transactions?page=${page}&page_size=${size}&q=${encodeURIComponent(search)}${jobId?`&job_id=${jobId}`:''}`),
   });
-  const materialMap = useMemo(
-    () => new Map((materials.data ?? []).map((x) => [x.id, x])),
-    [materials.data],
-  );
-  const jobMap = useMemo(
-    () => new Map((can("jobs") ? jobs.data?.items ?? [] : []).map((x) => [x.id, x])),
-    [jobs.data, can],
-  );
-  const filteredTx = useMemo(
-    () =>
-      (tx.data ?? []).filter(
-        (x) =>
-          !search ||
-          `${materialMap.get(x.material_id)?.name ?? ""} ${jobMap.get(x.job_id ?? "")?.job_number ?? ""} ${x.grn_number ?? ""}`
-            .toLowerCase()
-            .includes(search.toLowerCase()),
-      ),
-    [tx.data, search, materialMap, jobMap],
-  );
-  const totalStock = (stock.data ?? []).reduce(
-    (n, x) => n + Number(x.balance),
-    0,
-  );
-  const lowStock = (stock.data ?? []).filter(
-    (x) => Number(x.balance) <= 0,
-  ).length;
-  const inwardCount = (tx.data ?? []).filter(
-    (x) => x.txn_type === "inward",
-  ).length;
-  const outwardCount = (tx.data ?? []).filter(
-    (x) => x.txn_type === "outward",
-  ).length;
+  const stock={...stockPage,data:stockPage.data?.items};
+  const tx={...txPage,data:txPage.data?.items};
+  const filteredTx=tx.data ?? [];
+  const totalStock=Number(stockPage.data?.summary?.total_stock ?? 0);
+  const lowStock=Number(stockPage.data?.summary?.low_stock ?? 0);
+  const inwardCount=Number(txPage.data?.summary?.inward ?? 0);
+  const outwardCount=Number(txPage.data?.summary?.outward ?? 0);
   async function refresh() {
     await Promise.all([
       qc.invalidateQueries({ queryKey: ["stores-stock"] }),
@@ -229,7 +197,7 @@ export default function StoresPage() {
       </PageHeader>
       <Tabs
         value={tab}
-        onChange={value => setTab(value as Tab)}
+        onChange={value => {setTab(value as Tab);setPage(1);}}
         items={[
           { value: "overview", label: "Overview" },
           { value: "inward", label: "Inward" },
@@ -248,12 +216,12 @@ export default function StoresPage() {
         <div className="space-y-5">
           <WorkspaceSummary
             label="Stores summary"
-            loading={materials.isPending || stock.isPending || tx.isPending}
-            unavailable={!!(materials.error || stock.error || tx.error)}
+            loading={stock.isPending || tx.isPending}
+            unavailable={!!(stock.error || tx.error)}
             items={[
               {
                 label: "Materials",
-                value: materials.data?.length ?? 0,
+                value: Number(stockPage.data?.summary?.materials ?? 0),
                 note: "Materials in your catalogue",
                 featured: true,
               },
@@ -300,11 +268,11 @@ export default function StoresPage() {
                   {(stock.data ?? []).map((x) => (
                     <tr key={`${x.material_id}-${x.job_id}`}>
                       <td>
-                        {materialMap.get(x.material_id)?.name ?? x.material_id}
+                        {x.material_name ?? x.material_id}
                       </td>
                       <td>
                         {x.job_id
-                          ? jobMap.get(x.job_id)?.job_number
+                          ? 'Job'
                           : "General stock"}
                       </td>
                       <td>{x.balance}</td>
@@ -322,52 +290,15 @@ export default function StoresPage() {
           <div className="form-grid mt-5">
             <label className="field">
               <span>Material *</span>
-              <select
-                aria-label="Material *"
-                value={inward.material_id}
-                onChange={(e) =>
-                  setInward({ ...inward, material_id: e.target.value })
-                }
-              >
-                <option value="">Select material</option>
-                {(materials.data ?? []).map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name} · {x.specification}
-                  </option>
-                ))}
-              </select>
+              <AsyncSearchSelect<Material> path="/materials" label="Material" value={inward.material_id} onChange={value=>setInward({...inward,material_id:value})} optionLabel={row=>row.name}/>
             </label>
             <label className="field">
               <span>Purchase order</span>
-              <select
-                value={inward.purchase_order_id}
-                onChange={(e) =>
-                  setInward({ ...inward, purchase_order_id: e.target.value })
-                }
-              >
-                <option value="">No PO / general stock</option>
-                {(can("procurement") ? pos.data ?? [] : []).map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.po_number} · {x.supplier_name}
-                  </option>
-                ))}
-              </select>
+              <AsyncSearchSelect<PurchaseOrder> path="/purchase-orders" label="Purchase order" value={inward.purchase_order_id} onChange={value=>setInward({...inward,purchase_order_id:value})} optionLabel={row=>row.po_number}/>
             </label>
             <label className="field">
               <span>Job</span>
-              <select
-                value={inward.job_id}
-                onChange={(e) =>
-                  setInward({ ...inward, job_id: e.target.value })
-                }
-              >
-                <option value="">General stock</option>
-                {(can("jobs") ? jobs.data?.items ?? [] : []).map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.job_number} · {x.customer_name}
-                  </option>
-                ))}
-              </select>
+              <AsyncSearchSelect<Job> path="/jobs" label="Job" value={inward.job_id} onChange={value=>setInward({...inward,job_id:value})} optionLabel={row=>row.job_number}/>
             </label>
             <label className="field">
               <span>GRN number *</span>
@@ -475,37 +406,11 @@ export default function StoresPage() {
           <div className="form-grid mt-5">
             <label className="field">
               <span>Job *</span>
-              <select
-                aria-label="Job *"
-                value={outward.job_id}
-                onChange={(e) =>
-                  setOutward({ ...outward, job_id: e.target.value })
-                }
-              >
-                <option value="">Select job</option>
-                {(can("jobs") ? jobs.data?.items ?? [] : []).map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.job_number} · {x.customer_name}
-                  </option>
-                ))}
-              </select>
+              <AsyncSearchSelect<Job> path="/jobs" label="Job" value={outward.job_id} onChange={value=>setOutward({...outward,job_id:value})} optionLabel={row=>row.job_number}/>
             </label>
             <label className="field">
               <span>Material *</span>
-              <select
-                aria-label="Material *"
-                value={outward.material_id}
-                onChange={(e) =>
-                  setOutward({ ...outward, material_id: e.target.value })
-                }
-              >
-                <option value="">Select material</option>
-                {(materials.data ?? []).map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name} · {x.specification}
-                  </option>
-                ))}
-              </select>
+              <AsyncSearchSelect<Material> path="/materials" label="Material" value={outward.material_id} onChange={value=>setOutward({...outward,material_id:value})} optionLabel={row=>row.name}/>
             </label>
             <label className="field">
               <span>Issue date *</span>
@@ -564,22 +469,7 @@ export default function StoresPage() {
             <div className="form-grid mt-3">
               <label className="field">
                 <span>Material</span>
-                <select
-                  value={adjustment.material_id}
-                  onChange={(e) =>
-                    setAdjustment({
-                      ...adjustment,
-                      material_id: e.target.value,
-                    })
-                  }
-                >
-                  <option value="">Select material</option>
-                  {(materials.data ?? []).map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name}
-                    </option>
-                  ))}
-                </select>
+                <AsyncSearchSelect<Material> path="/materials" label="Material" value={adjustment.material_id} onChange={value=>setAdjustment({...adjustment,material_id:value})} optionLabel={row=>row.name}/>
               </label>
               <label className="field">
                 <span>Return quantity</span>
@@ -635,7 +525,7 @@ export default function StoresPage() {
               aria-label="Search material, job or GRN"
               placeholder="Search material, job or GRN"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {setSearch(e.target.value);setPage(1);}}
             />
           </div>
           <TableScroll
@@ -664,11 +554,11 @@ export default function StoresPage() {
                     <td>{date(x.txn_date)}</td>
                     <td>{x.txn_type}</td>
                     <td>
-                      {materialMap.get(x.material_id)?.name ?? x.material_id}
+                      {x.material_name ?? x.material_id}
                     </td>
                     <td>
                       {x.job_id
-                        ? jobMap.get(x.job_id)?.job_number
+                        ? (can('jobs')?x.job_number:'Job')
                         : "General stock"}
                     </td>
                     <td>{x.accepted_qty ?? "—"}</td>
@@ -703,14 +593,7 @@ export default function StoresPage() {
         <div className="panel section-card">
           <label className="field max-w-md">
             <span>Job</span>
-            <select value={jobId} onChange={(e) => setJobId(e.target.value)}>
-              <option value="">Select job</option>
-              {(can("jobs") ? jobs.data?.items ?? [] : []).map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.job_number} · {x.customer_name}
-                </option>
-              ))}
-            </select>
+            <AsyncSearchSelect<Job> path="/jobs" label="Job" value={jobId} onChange={value=>{setJobId(value);setPage(1);}} optionLabel={row=>row.job_number}/>
           </label>
           {jobId && (
             <TableScroll
@@ -739,7 +622,7 @@ export default function StoresPage() {
                         <td>{date(x.txn_date)}</td>
                         <td>{x.txn_type}</td>
                         <td>
-                          {materialMap.get(x.material_id)?.name ??
+                          {x.material_name ??
                             x.material_id}
                         </td>
                         <td>{x.accepted_qty ?? "—"}</td>
@@ -753,6 +636,7 @@ export default function StoresPage() {
           )}
         </div>
       )}
+      {['overview','ledger','job'].includes(tab)&&<Pagination total={(tab==='overview'?stockPage:txPage).data?.total ?? 0} page={page} size={size} onPage={setPage} onSize={value=>{setSize(value);setPage(1);}} label="Stores records"/>}
       {documentTx && (
         <Modal
           title="Stores documents"
@@ -765,7 +649,7 @@ export default function StoresPage() {
             entityType="stock_transactions"
             entityId={documentTx.id}
             jobId={documentTx.job_id}
-            recordLabel={`${documentTx.grn_number ?? documentTx.txn_type} / ${documentTx.job_id ? (jobMap.get(documentTx.job_id)?.job_number ?? "Job") : "General stock"}`}
+            recordLabel={`${documentTx.grn_number ?? documentTx.txn_type} / ${documentTx.job_id ? (documentTx.job_number ?? "Job") : "General stock"}`}
           />
         </Modal>
       )}

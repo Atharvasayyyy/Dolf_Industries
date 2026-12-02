@@ -14,9 +14,21 @@ import Production from "./features/production/page";
 import { WorkspaceSummary } from "./components/workspace-summary";
 
 const mocks = vi.hoisted(() => ({ api: vi.fn(), send: vi.fn() }));
-vi.mock("./lib/api", () => ({ api: mocks.api, send: mocks.send }));
+vi.mock("./lib/api", () => ({ api: mocks.api, allRows: async()=>[], send: mocks.send }));
 vi.mock("./hooks/usePermissions", () => ({usePermissions:()=>({can:()=>true})}));
 const clients: QueryClient[] = [];
+function productionApi(fixture:(path:string)=>Promise<unknown>) {
+  mocks.api.mockImplementation(async(path:string)=>{
+    const result=await fixture(path.includes('/updates?')?path:path.split('?')[0]);
+    if(Array.isArray(result)) {
+      const summary={not_taken_up:0,planned:0,in_production:0,completed:0};
+      for(const row of result)if(row.status in summary)summary[row.status as keyof typeof summary]++;
+      return {items:result,total:result.length,page:1,page_size:20,summary};
+    }
+    if(result && typeof result==='object' && 'tags' in result)return {items:result.tags,total:Array.isArray(result.tags)?result.tags.length:0,page:1,page_size:20};
+    return result;
+  });
+}
 function open(page: React.ReactNode) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -37,7 +49,7 @@ afterEach(() => {
 });
 
 test('production history consumes server pagination and loads the next page', async () => {
-  mocks.api.mockImplementation(async (path: string) => {
+  productionApi(async (path: string) => {
     if (path === '/production/jobs') return [{job_id:'job-1',job_number:'HISTORY-1',status:'planned'}];
     if (path.startsWith('/jobs?')) return {items:[]};
     if (path === '/production/jobs/job-1/tags') return {tags:[{id:'tag-1',tag_number:'TAG/1',quantity:1}]};
@@ -55,7 +67,7 @@ test('production history consumes server pagination and loads the next page', as
 });
 
 test('loaded production plans save only input fields and retain explicit zero days', async () => {
-  mocks.api.mockImplementation(async (path: string) => {
+  productionApi(async (path: string) => {
     if (path === '/production/jobs') return [{job_id:'job-1',job_number:'PLAN-1',status:'planned'}];
     if (path.startsWith('/jobs?')) return {items:[]};
     if (path === '/production/jobs/job-1/tags') return {tags:[{id:'tag-1',tag_number:'TAG/1',quantity:1}]};
@@ -136,11 +148,11 @@ test("Quality distinguishes pending data, connection failure, retry and a real e
 });
 
 test("production cards filter the existing planning board and job selection preserves the read workflow", async () => {
-  mocks.api.mockImplementation(async (path: string) => {
+  productionApi(async (path: string) => {
     if (path === "/production/jobs")
       return [
         {
-          job_id: "job-1",
+          job_id: "job-1", job_number: "DOLF-001", customer_name: "Client A",
           status: "in_production",
           current_stage: "Welding",
           material_consumed: "4 kg",
@@ -171,7 +183,7 @@ test("production cards filter the existing planning board and job selection pres
     screen.getByRole("combobox", { name: "Production board status" }),
   ).toHaveValue("in_production");
   fireEvent.click(screen.getByRole("button", { name: /DOLF-001/ }));
-  await waitFor(() => expect(mocks.api).toHaveBeenCalledWith("/production/jobs/job-1/tags"));
+  await waitFor(() => expect(mocks.api).toHaveBeenCalledWith("/production/jobs/job-1/tags?page=1"));
   expect(await screen.findByText("No equipment tags")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /DOLF-001/ })).toHaveAttribute("aria-pressed", "true");
   expect(mocks.send).not.toHaveBeenCalled();

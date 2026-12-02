@@ -20,3 +20,12 @@ Admin overview delegates to the management snapshot: counts are jobs (not tags),
 `order_value_by_due_month` replaces the misleading `order_value_trend`; it is the value projection of `due_by_month`, not historical order intake.
 
 Notifications remain computed, with stable IDs and no persisted read state. Job notification `created_at` is the linked job's last recorded change (`updated_at`), not a notification insertion time. Stock notification `created_at` is the most recent ledger movement; refreshing does not change it. Due-soon alerts exclude dispatched jobs. Stock calculations include adjustments and use the same global balance query as issue checks and Stores.
+
+
+## CR2A list contracts
+
+Business collection routes return `{items,total,page,page_size,summary}`. `page` starts at 1; `page_size` defaults to 20 and cannot exceed 100. `summary`, when present, covers all matching records, not just the current page. This applies to suppliers, materials, POs, Stores balances/transactions, production and quality jobs, production tag/stage/update lists, inspections, Accounts jobs/invoices/clients, notifications, attachment lists/contexts, and staff role options/assignable roles. Existing customer/job/invoice/staff/role/audit collections keep their paginated contract. The finite permission catalogue remains grouped metadata for the role matrix.
+
+Use `q` for server-side lookup; slash identifiers are URL-encoded, never used as record paths. Record paths use UUIDs. Master pickers search the server; they no longer depend on the first 100 rows. Document and stage catalog selectors that require a complete finite context use the paginated all-rows helper rather than silently truncating at 100.
+
+Accounts filters are `q`, `customer_id`, `client` (display-name compatibility), `status`, `delivery_from`, `delivery_to`, `invoice_from`, `invoice_to`, `invoiced`, `job_id` and `scheduled`. Financial totals aggregate non-deleted invoices before joining jobs. `/accounts/summary` supplies global or filtered job counts, invoice counts/values, remaining values and next delivery. Invoice-date filtering selects matching jobs but their financial balances remain lifetime totals.

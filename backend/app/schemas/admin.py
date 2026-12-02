@@ -21,6 +21,7 @@ class Page(BaseModel, Generic[T]):
     total: int
     page: int
     page_size: int
+    summary: dict[str,int|str] | None = None
 
 
 class RecordOut(Schema):
@@ -73,6 +74,12 @@ class UserOut(RecordOut):
     role_name: str | None = None
     is_super_admin: bool = False
     is_last_active_super_admin: bool = False
+
+
+class RoleChoice(Schema):
+    id: UUID
+    name: str
+    is_system: bool
 
 
 class Me(UserOut):

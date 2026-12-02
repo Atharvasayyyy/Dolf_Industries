@@ -1,9 +1,11 @@
+import { Pagination } from '../../components/pagination';
+import type { Page } from '../../lib/types';
 import { usePermissions } from "../../hooks/usePermissions";
 import { AttachmentPanel } from "../../components/attachment-panel";
 import { EmptyState } from "../../components/empty-state";
 import { TableScroll } from "../../components/table-scroll";
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClipboardCheck, Plus, RefreshCw, ShieldCheck } from "lucide-react";
 import { api, send } from "../../lib/api";
 import type {
@@ -38,30 +40,21 @@ export default function QualityPage() {
   const [documentInspection, setDocumentInspection] = useState("");
   const [form, setForm] = useState(blank);
   const [message, setMessage] = useState("");
+  const [page,setPage]=useState(1);
+  const [size,setSize]=useState(20);
+  const [search,setSearch]=useState('');
   const qc = useQueryClient();
-  const rows = useQuery({
-    queryKey: ["quality-dashboard"],
-    queryFn: () => api<QualityRow[]>("/quality/jobs"),
+  const rowsPage = useQuery({placeholderData:keepPreviousData,
+    queryKey: ["quality-dashboard",page,size,search],
+    queryFn: () => api<Page<QualityRow>>(`/quality/jobs?page=${page}&page_size=${size}&q=${encodeURIComponent(search)}`),
   });
+  const rows={...rowsPage,data:rowsPage.data?.items};
   const data = rows.data ?? [];
-  const pending = data.filter(
-    (x) =>
-      !x.inspections.length ||
-      x.inspections.some((i) => i.result === "pending"),
-  ).length;
-  const raised = data.filter((x) => x.inspections.length > 0).length;
-  const completed = data.filter(
-    (x) =>
-      x.inspections.length > 0 &&
-      x.inspections.every((i) => i.result !== "pending"),
-  ).length;
-  const awaiting = data.filter(
-    (x) =>
-      x.inspections.some(
-        (i) => i.inspection_type === "final" && i.result === "passed",
-      ) && !x.clearance?.cleared,
-  ).length;
-  const cleared = data.filter((x) => x.clearance?.cleared).length;
+  const pending=Number(rowsPage.data?.summary?.pending ?? 0);
+  const raised=Number(rowsPage.data?.summary?.raised ?? 0);
+  const completed=Number(rowsPage.data?.summary?.completed ?? 0);
+  const awaiting=Number(rowsPage.data?.summary?.awaiting ?? 0);
+  const cleared=Number(rowsPage.data?.summary?.cleared ?? 0);
   async function saveInspection() {
     if (!selected) return;
     setMessage("");
@@ -117,6 +110,7 @@ export default function QualityPage() {
           Refresh
         </Button>
       </PageHeader>
+      <label className="field mb-4"><span>Search quality jobs</span><input value={search} onChange={event=>{setSearch(event.target.value);setPage(1);}} placeholder="Job, tag or client"/></label>
       <WorkspaceSummary
         label="Quality summary"
         loading={rows.isPending}
@@ -403,6 +397,7 @@ export default function QualityPage() {
           )}
         </div>
       </div>
+      <Pagination total={rowsPage.data?.total ?? 0} page={page} size={size} onPage={setPage} onSize={value=>{setSize(value);setPage(1);}} label="Quality records"/>
     </>
   );
 }

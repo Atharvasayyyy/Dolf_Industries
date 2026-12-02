@@ -1,17 +1,14 @@
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-nocheck
+import { Pagination } from '../../components/pagination';
 import { usePermissions } from "../../hooks/usePermissions";
 import { AttachmentPanel } from "../../components/attachment-panel";
 import { EmptyState } from "../../components/empty-state";
 import { TableScroll } from "../../components/table-scroll";
 import { useEffect, useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Factory, RefreshCw, Save, Send } from "lucide-react";
-import { api, send } from "../../lib/api";
+import { api, allRows, send } from "../../lib/api";
 import type {
   Inspection,
-  Job,
-  JobDetail,
   ProductionPlan,
   ProductionRollup,
   ProductionStage,
@@ -58,25 +55,26 @@ export default function ProductionPage() {
   });
   const [message, setMessage] = useState("");
   const [historyPage, setHistoryPage] = useState(1);
+  const [page,setPage]=useState(1);
+  const [size,setSize]=useState(20);
+  const [search,setSearch]=useState('');
   const qc = useQueryClient();
-  const rollups = useQuery({
-    queryKey: ["production-rollups"],
-    queryFn: () => api<ProductionRollup[]>("/production/jobs"),
+  const rollupsPage = useQuery({placeholderData:keepPreviousData,
+    queryKey: ["production-rollups",page,size,search,board],
+    queryFn: () => api<Page<ProductionRollup>>(`/production/jobs?page=${page}&page_size=${size}&q=${encodeURIComponent(search)}&board=${board}`),
   });
-  const jobs = useQuery({
-    queryKey: ["production-jobs"],
-    queryFn: () => api<{ items: Job[] }>("/jobs?page_size=100"), enabled: can("jobs"),
-  });
+  const rollups={...rollupsPage,data:rollupsPage.data?.items};
   const templates = useQuery({
     queryKey: ["production-templates"],
-    queryFn: () => api<StageTemplate[]>("/production/stages"),
+    queryFn: () => allRows<StageTemplate>("/production/stages"),
   });
+  const [tagPage,setTagPage]=useState(1);
   const detail = useQuery({
-    queryKey: ["production-job", selectedJob],
-    queryFn: () => api<JobDetail>(`/production/jobs/${selectedJob}/tags`),
+    queryKey: ["production-job", selectedJob,tagPage],
+    queryFn: () => api<Page<Tag>>(`/production/jobs/${selectedJob}/tags?page=${tagPage}`),
     enabled: !!selectedJob,
   });
-  const selected = detail.data?.tags.find((x) => x.id === selectedTag);
+  const selected = detail.data?.items.find((x) => x.id === selectedTag);
   const planQ = useQuery({
     queryKey: ["production-plan", selectedTag],
     queryFn: () =>
@@ -86,7 +84,7 @@ export default function ProductionPage() {
   const stagesQ = useQuery({
     queryKey: ["production-stages", selectedTag],
     queryFn: () =>
-      api<ProductionStage[]>(`/production/tags/${selectedTag}/stages`),
+      allRows<ProductionStage>(`/production/tags/${selectedTag}/stages`),
     enabled: !!selectedTag,
   });
   const updatesQ = useQuery({
@@ -98,18 +96,15 @@ export default function ProductionPage() {
   const inspectionsQ = useQuery({
     queryKey: ["production-inspections", selectedTag, can("quality")],
     queryFn: () =>
-      api<Inspection[]>(`/quality/tags/${selectedTag}/inspections`),
+      allRows<Inspection>(`/quality/tags/${selectedTag}/inspections`),
     enabled: !!selectedTag && can("quality"),
   });
   const materialsQ = useQuery({
     queryKey: ["production-materials", selectedJob],
-    queryFn: () => api<StockTransaction[]>(`/jobs/${selectedJob}/materials`),
+    queryFn: () => allRows<StockTransaction>(`/jobs/${selectedJob}/materials`),
     enabled: !!selectedJob && can("stores"),
   });
-  const jobMap = useMemo(
-    () => new Map((jobs.data?.items ?? []).map((x) => [x.id, x])),
-    [jobs.data],
-  );
+  const jobMap = useMemo(() => new Map((rollups.data ?? []).map(row=>[row.job_id,{job_number:row.job_number,customer_name:row.customer_name}])),[rollups.data]);
   const rows = (rollups.data ?? []).filter(
     (x) => board === "all" || x.status === board,
   );
@@ -229,21 +224,20 @@ export default function ProductionPage() {
                 : status === "planned"
                   ? "Planned"
                   : "Completed",
-          value: (rollups.data ?? []).filter((row) => row.status === status)
-            .length,
+          value: Number(rollupsPage.data?.summary?.[status] ?? 0),
           note: "View matching production jobs",
           selected: board === status,
-          onSelect: () => setBoard(status),
+          onSelect: () => {setBoard(status);setPage(1);},
         }))}
       />
       <div className="module-split operational-workspace">
         <div className="panel section-card">
           <div className="flex justify-between">
-            <h2>Planning board</h2>
+            <h2>Planning board</h2><input aria-label="Search production jobs" placeholder="Search job or client" value={search} onChange={event=>{setSearch(event.target.value);setPage(1);}}/>
             <select
               aria-label="Production board status"
               value={board}
-              onChange={(e) => setBoard(e.target.value as Board)}
+              onChange={(e) => {setBoard(e.target.value as Board);setPage(1);}}
             >
               <option value="all">All jobs</option>
               <option value="not_taken_up">Not taken up</option>
@@ -282,7 +276,7 @@ export default function ProductionPage() {
                 key={r.job_id}
                 className={`w-full text-left p-4 rounded-lg border ${selectedJob === r.job_id ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)]"}`}
                 onClick={() => {
-                  setSelectedJob(r.job_id);
+                  setSelectedJob(r.job_id);setTagPage(1);
                   setSelectedTag(null);
                 }}
               >
@@ -348,14 +342,14 @@ export default function ProductionPage() {
               )}
               {!detail.isPending &&
                 !detail.error &&
-                !detail.data?.tags.length && (
+                !detail.data?.items.length && (
                   <EmptyState
                     title="No equipment tags"
                     description="Add equipment tags to this job in the order workspace to begin production planning."
                   />
                 )}
               <div className="flex gap-2 overflow-x-auto mt-4">
-                {(detail.data?.tags ?? []).map((tag) => (
+                {(detail.data?.items ?? []).map((tag) => (
                   <button
                     className={`px-3 py-2 rounded border ${selectedTag === tag.id ? "border-[var(--accent)] bg-[var(--accent-soft)]" : ""}`}
                     key={tag.id}
@@ -365,7 +359,8 @@ export default function ProductionPage() {
                   </button>
                 ))}
               </div>
-              {!selectedTag && !!detail.data?.tags.length && (
+              {selectedJob&&<Pagination total={detail.data?.total ?? 0} page={tagPage} size={20} onPage={setTagPage} label="Job tags"/>}
+              {!selectedTag && !!detail.data?.items.length && (
                 <div className="empty-state mt-4">
                   <Factory size={28} />
                   <h3>Choose an equipment tag</h3>
@@ -411,6 +406,7 @@ export default function ProductionPage() {
           )}
         </div>
       </div>
+      <Pagination total={rollupsPage.data?.total ?? 0} page={page} size={size} onPage={setPage} onSize={value=>{setSize(value);setPage(1);}} label="Production jobs"/>
       {message && (
         <p role="alert" className="notice mt-4">
           {message}
@@ -443,7 +439,7 @@ function TagWorkspace({
   planQ: { isPending: boolean };
   stages: ProductionStage[];
   templates: StageTemplate[];
-  update: typeof blankPlan & {
+  update: {
     update_date: string;
     stage_template_id: string;
     manufacturing_team: string;
