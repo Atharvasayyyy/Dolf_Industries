@@ -24,6 +24,7 @@ from app.models.entities import (
 from app.models.phase2 import ProductionPlan
 from app.repositories import admin as repo
 from app.schemas import admin as s
+from app.services import rbac
 from app.utils.filtering import month_range, today_india
 
 
@@ -50,10 +51,14 @@ def save_role(db: Session, data: s.RoleIn, actor: UUID, uid: UUID | None = None)
     role = repo.get(db, Role, uid, lock=True) if uid else Role(name=data.name, description=data.description)
     if role.is_system:
         raise AppError(409, "SYSTEM_ROLE", "Super Admin is locked")
+    profile, _, _ = rbac.actor(db, actor)
+    if uid == profile.role_id:
+        raise AppError(403, "OWN_ROLE", "You cannot edit your own role")
     ids = set(data.permission_ids)
     valid = set(db.scalars(select(Permission.id).where(Permission.id.in_(ids))))
     if ids != valid:
         raise AppError(422, "INVALID_PERMISSION", "Unknown permission id")
+    rbac.grantable(db, actor, ids)
     before = [str(x) for x in repo.role_permission_ids(db, role.id)] if uid else []
     role.name, role.description = data.name, data.description
     db.add(role)
@@ -79,7 +84,9 @@ def delete_role(db: Session, uid: UUID) -> None:
 
 def create_user(db: Session, data: s.UserIn, actor: UUID | None = None) -> Profile:
     # Lock coordinates role assignment with deletion and last-admin checks.
-    repo.get(db, Role, data.role_id, lock=True)
+    target_role = repo.get(db, Role, data.role_id, lock=True)
+    if actor is not None:
+        rbac.assignable(db, actor, target_role)
     client = auth_admin()
     try:
         result = client.auth.admin.create_user({"email": str(data.email), "password": data.password,
@@ -114,6 +121,8 @@ def update_user(db: Session, uid: UUID, data: s.UserUpdate, user: Principal) -> 
     profile = repo.get(db, Profile, uid, lock=True)
     old_role = repo.get(db, Role, profile.role_id)
     new_role = repo.get(db, Role, data.role_id, lock=True)
+    rbac.assignable(db, user.profile.id, old_role)
+    rbac.assignable(db, user.profile.id, new_role)
     if uid == user.profile.id and data.role_id != profile.role_id:
         raise AppError(409, "OWN_ROLE", "You cannot change your own role")
     if old_role.is_system and profile.is_active and (not data.is_active or not new_role.is_system):
@@ -129,7 +138,8 @@ def update_user(db: Session, uid: UUID, data: s.UserUpdate, user: Principal) -> 
 
 
 def reset_password(db: Session, uid: UUID, data: s.PasswordIn, actor: UUID) -> None:
-    repo.get(db, Profile, uid)
+    target = repo.get(db, Profile, uid)
+    rbac.assignable(db, actor, repo.get(db, Role, target.role_id))
     try:
         auth_admin().auth.admin.update_user_by_id(str(uid), {"password": data.password})
     except Exception:
