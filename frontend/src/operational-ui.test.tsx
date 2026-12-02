@@ -36,6 +36,24 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+test('production history consumes server pagination and loads the next page', async () => {
+  mocks.api.mockImplementation(async (path: string) => {
+    if (path === '/production/jobs') return [{job_id:'job-1',job_number:'HISTORY-1',status:'planned'}];
+    if (path.startsWith('/jobs?')) return {items:[]};
+    if (path === '/production/jobs/job-1/tags') return {tags:[{id:'tag-1',tag_number:'TAG/1',quantity:1}]};
+    if (path.includes('/updates?')) return {items:[{id:path,update_date:'2026-12-02',current_status:'started',progress_note:path.includes('page=2')?'Second page note':'First page note'}],total:11,page_size:10};
+    if (path.endsWith('/plan')) return null;
+    return [];
+  });
+  open(<Production />);
+  fireEvent.click(await screen.findByRole('button',{name:/HISTORY-1/}));
+  fireEvent.click(await screen.findByRole('button',{name:/TAG\/1/}));
+  expect(await screen.findByText('First page note')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Next'}));
+  expect(await screen.findByText('Second page note')).toBeInTheDocument();
+  expect(mocks.api).toHaveBeenCalledWith('/production/tags/tag-1/updates?page=2&page_size=10');
+});
+
 test("shared summaries retain filtering and expose selection without fabricated loading values", () => {
   const select = vi.fn();
   const items = [

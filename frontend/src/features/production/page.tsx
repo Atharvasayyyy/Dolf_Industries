@@ -16,6 +16,7 @@ import type {
   ProductionRollup,
   ProductionStage,
   ProductionUpdate,
+  Page,
   StageTemplate,
   StockTransaction,
   Tag,
@@ -56,6 +57,7 @@ export default function ProductionPage() {
     inspection_status: "",
   });
   const [message, setMessage] = useState("");
+  const [historyPage, setHistoryPage] = useState(1);
   const qc = useQueryClient();
   const rollups = useQuery({
     queryKey: ["production-rollups"],
@@ -88,9 +90,9 @@ export default function ProductionPage() {
     enabled: !!selectedTag,
   });
   const updatesQ = useQuery({
-    queryKey: ["production-updates", selectedTag],
+    queryKey: ["production-updates", selectedTag, historyPage],
     queryFn: () =>
-      api<ProductionUpdate[]>(`/production/tags/${selectedTag}/updates`),
+      api<Page<ProductionUpdate>>(`/production/tags/${selectedTag}/updates?page=${historyPage}&page_size=10`),
     enabled: !!selectedTag,
   });
   const inspectionsQ = useQuery({
@@ -120,6 +122,7 @@ export default function ProductionPage() {
       } as typeof blankPlan);
   }, [planQ.data]);
   function selectTag(tag: Tag) {
+    setHistoryPage(1);
     setSelectedTag(tag.id);
     setPlan(blankPlan);
   }
@@ -379,7 +382,12 @@ export default function ProductionPage() {
                   templates={templates.data ?? []}
                   update={update}
                   setUpdate={setUpdate}
-                  updatesQ={updatesQ}
+                  updatesQ={{...updatesQ, data: updatesQ.data?.items}}
+                  historyControls={<div className="flex items-center justify-between gap-3 mt-3">
+                    <Button variant="outline" disabled={historyPage === 1 || updatesQ.isFetching} onClick={() => setHistoryPage(p => p-1)}>Previous</Button>
+                    <span className="text-sm">Page {historyPage} · {updatesQ.data?.total ?? 0} updates</span>
+                    <Button variant="outline" disabled={!updatesQ.data || historyPage*10 >= updatesQ.data.total || updatesQ.isFetching} onClick={() => setHistoryPage(p => p+1)}>Next</Button>
+                  </div>}
                   inspections={inspectionsQ.data ?? []}
                   materials={materialsQ.data ?? []}
                   onSavePlan={() => void savePlan()}
@@ -419,6 +427,7 @@ function TagWorkspace({
   update,
   setUpdate,
   updatesQ,
+  historyControls,
   inspections,
   materials,
   onSavePlan,
@@ -442,7 +451,8 @@ function TagWorkspace({
     inspection_status: string;
   };
   setUpdate: (x: typeof update) => void;
-  updatesQ: { data?: ProductionUpdate[] };
+  updatesQ: { data?: ProductionUpdate[]; isLoading?: boolean; isError?: boolean };
+  historyControls: React.ReactNode;
   inspections: Inspection[];
   materials: StockTransaction[];
   onSavePlan: () => void;
@@ -710,6 +720,8 @@ function TagWorkspace({
       </section>}
       <section>
         <h3>Update history</h3>
+        {updatesQ.isLoading && <p role="status">Loading update history…</p>}
+        {updatesQ.isError && <p role="alert">Unable to load update history. Refresh to try again.</p>}
         {updatesQ.data?.map((x) => (
           <div className="border-l-2 border-red-500 pl-3 mt-3" key={x.id}>
             <strong>{x.current_status}</strong>
@@ -717,6 +729,8 @@ function TagWorkspace({
             <p className="text-sm">{x.progress_note || "No note"}</p>
           </div>
         ))}
+        {!updatesQ.isLoading && !updatesQ.isError && !updatesQ.data?.length && <p className="muted text-sm">No updates recorded yet.</p>}
+        {historyControls}
       </section>
     </div>
   );

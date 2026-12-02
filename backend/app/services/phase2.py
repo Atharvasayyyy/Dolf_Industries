@@ -9,6 +9,18 @@ from app.models.entities import Job, JobTag
 from app.models.phase2 import *
 from app.schemas import phase2 as s
 from app.services.admin import audit
+from app.repositories import phase2 as repo
+from app.repositories.admin import get
+from app.schemas.admin import Page
+from app.utils.pagination import ListParams
+
+def daily_updates(db:Session,tag_id:UUID,p:ListParams,date_from:date|None,date_to:date|None):
+    get(db,JobTag,tag_id)
+    if date_from and date_to and date_from > date_to:
+        raise AppError(422,'INVALID_DATE_RANGE','Start date must be before end date')
+    rows,total=repo.daily_updates(db,tag_id,p,date_from,date_to)
+    return Page[s.DailyUpdateOut](items=[s.DailyUpdateOut.model_validate(row) for row in rows],
+                                  total=total,page=p.page,page_size=p.page_size)
 
 def list_rows(db:Session, model:type, q:str=''):
     stmt=select(model)

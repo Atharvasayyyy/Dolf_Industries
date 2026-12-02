@@ -13,6 +13,7 @@ from fastapi.encoders import jsonable_encoder
 from app.schemas import phase2 as s
 from app.services import phase2 as svc
 from app.utils.pagination import Params
+from app.schemas.admin import Page
 
 router=APIRouter(tags=['phase2'])
 @router.get('/suppliers',response_model=list[s.SupplierOut],dependencies=[Depends(permit('procurement','view'))])
@@ -96,6 +97,11 @@ def plan_put(tag_id:UUID,data:s.PlanIn,db:DB):return svc.save_plan(db,tag_id,dat
 def stage_put(tag_id:UUID,stage_id:UUID,data:s.StageUpdate,db:DB):return svc.update_stage(db,tag_id,stage_id,data)
 @router.post('/production/tags/{tag_id}/updates',response_model=s.DailyUpdateOut,status_code=201,dependencies=[Depends(permit('production','create'))])
 def production_update(tag_id:UUID,data:s.DailyUpdateIn,db:DB):return svc.daily_update(db,tag_id,data)
+@router.get('/production/tags/{tag_id}/updates',response_model=Page[s.DailyUpdateOut],dependencies=[Depends(permit('production','view'))])
+def production_history(tag_id:UUID,db:DB,p:Params,date_from:date|None=None,date_to:date|None=None):
+    # History defaults to event date, with the shared UUID tie breaker.
+    if p.sort=='created_at:desc':p.sort='update_date:desc'
+    return svc.daily_updates(db,tag_id,p,date_from,date_to)
 @router.get('/production/tags/{tag_id}/stages',response_model=list[s.StageOut],dependencies=[Depends(permit('production','view'))])
 def stages(tag_id:UUID,db:DB):return list(db.scalars(__import__('sqlalchemy').select(ProductionTagStage).where(ProductionTagStage.job_tag_id==tag_id).order_by(ProductionTagStage.created_at)))
 @router.get('/quality/tags/{tag_id}/inspections',response_model=list[s.InspectionOut],dependencies=[Depends(permit('quality','view'))])
