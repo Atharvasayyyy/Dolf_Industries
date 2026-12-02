@@ -16,6 +16,8 @@ class AppError(Exception):
 def install_errors(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def app_error(request: Request, exc: AppError) -> JSONResponse:
+        if exc.status == 403:
+            request.state.denial_code = exc.code
         return JSONResponse(status_code=exc.status, content={"error": {
             "code": exc.code, "message": exc.message, "details": exc.details}})
 

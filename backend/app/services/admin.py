@@ -49,6 +49,7 @@ def me(db: Session, user: Principal) -> s.Me:
 
 
 def save_role(db: Session, data: s.RoleIn, actor: UUID, uid: UUID | None = None) -> s.RoleOut:
+    db.execute(text("SELECT set_config('app.current_user_id', :actor, true)"), {'actor':str(actor)})
     role = repo.get(db, Role, uid, lock=True) if uid else Role(name=data.name, description=data.description)
     if role.is_system:
         raise AppError(409, "SYSTEM_ROLE", "Super Admin is locked")
@@ -128,11 +129,14 @@ def update_user(db: Session, uid: UUID, data: s.UserUpdate, user: Principal) -> 
             raise AppError(409, "LAST_ADMIN", "The last active Super Admin cannot be deactivated or demoted")
     if uid == user.profile.id and not data.is_active:
         raise AppError(409, 'OWN_ACCOUNT', 'You cannot deactivate your own account')
+    before={'name':profile.name,'role_id':str(profile.role_id),'is_active':profile.is_active}
     was_active = profile.is_active
+    old_role_id=profile.role_id
     profile.name, profile.role_id, profile.is_active = data.name, data.role_id, data.is_active
     db.flush()
-    if was_active and not profile.is_active:
-        audit(db, "profiles", uid, "USER_DEACTIVATED", user.profile.id)
+    after={'name':profile.name,'role_id':str(profile.role_id),'is_active':profile.is_active}
+    event='USER_ROLE_CHANGED' if old_role_id!=profile.role_id else ('USER_ACTIVATED' if profile.is_active else 'USER_DEACTIVATED') if was_active!=profile.is_active else 'USER_UPDATED'
+    audit(db,'profiles',uid,event,user.profile.id,before,after)
     return profile
 
 
@@ -172,13 +176,15 @@ def delete_user(db: Session, uid: UUID, user: Principal) -> None:
     profile = repo.get(db, Profile, uid)
     role = repo.get(db, Role, profile.role_id)
     rbac.assignable(db, user.profile.id, role)
-    if uid == user.profile.id:
-        raise AppError(409, 'OWN_ACCOUNT', 'You cannot delete your own account')
     if role.is_system and profile.is_active and (db.scalar(select(func.count()).select_from(Profile).join(Role).where(Role.is_system,Profile.is_active)) or 0)<=1:
         raise AppError(409, 'LAST_ADMIN', 'The last active Super Admin cannot be removed')
+    if uid == user.profile.id:
+        raise AppError(409, 'OWN_ACCOUNT', 'You cannot delete your own account')
     before={'name':profile.name,'email':profile.email,'role_id':str(profile.role_id),'is_active':profile.is_active}
     try:
-        auth_admin().auth.admin.delete_user(str(uid))
+        auth = auth_admin().auth.admin
+        auth.update_user_by_id(str(uid),{'app_metadata':{'dolf_delete_actor':str(user.profile.id)}})
+        auth.delete_user(str(uid))
     except Exception:
         raise AppError(409, 'STAFF_REFERENCED', 'This account cannot be removed. Deactivate it instead if it has business records.') from None
     audit(db,'profiles',uid,'USER_DELETED',user.profile.id,before,{'deleted':True})

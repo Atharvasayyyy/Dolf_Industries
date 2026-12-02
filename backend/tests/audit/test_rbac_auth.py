@@ -120,3 +120,9 @@ def test_real_role_manager_cannot_touch_super_admin_or_create_privileged_staff(l
     choices=client.get('/api/v1/users/assignable-roles',headers=auth)
     assert choices.status_code==200 and all(not item['is_system'] for item in choices.json())
     assert client.put(f"/api/v1/roles/{assigned['id']}",headers=auth,json={'name':assigned['name'],'permission_ids':assigned['permission_ids']}).status_code==403
+    engine=create_engine(os.environ['TEST_DATABASE_URL'])
+    with engine.connect() as db:
+        denials=db.execute(text("SELECT actor_id,before_data,after_data FROM audit_logs WHERE actor_id=:id AND action='RBAC_DENIED'"),{'id':manager['id']}).mappings().all()
+        assert len(denials)>=4 and all(event['before_data'] and event['after_data'] for event in denials)
+        assert password not in json.dumps([dict(event) for event in denials],default=str)
+    engine.dispose()

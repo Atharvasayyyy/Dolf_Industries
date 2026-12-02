@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select, text
 
@@ -21,10 +21,12 @@ class Principal:
 bearer = HTTPBearer(auto_error=False)
 
 
-def current_user(db: DB, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> Principal:
+def current_user(db: DB, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)], request: Request) -> Principal:
     if credentials is None:
         raise AppError(401, "AUTH_REQUIRED", "Please sign in")
     uid = verify_token(credentials.credentials)
+    request.state.actor_id = uid
+    request.state.audit_engine = db.get_bind().engine
     # SET LOCAL shares the request transaction with all downstream writes, pooler-safe.
     db.execute(text("SELECT set_config('app.current_user_id', :uid, true)"), {"uid": str(uid)})
     profile = db.get(Profile, uid)

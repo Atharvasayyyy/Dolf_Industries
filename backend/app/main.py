@@ -1,6 +1,6 @@
 import logging
 import time
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,6 +30,18 @@ async def request_log(request: Request, call_next: object) -> Response:
     request.state.request_id = str(uuid4())
     start = time.monotonic()
     response = await cast(Callable[[Request], Awaitable[Response]], call_next)(request)
+    actor = getattr(request.state,'actor_id',None)
+    engine = getattr(request.state,'audit_engine',None)
+    if response.status_code==403 and actor and engine and request.url.path.startswith(('/api/v1/roles','/api/v1/users')):
+        from starlette.concurrency import run_in_threadpool
+        from app.services.denial_audit import record_denial
+        try:
+            target=UUID(str(request.path_params.get('uid',actor)))
+            route=getattr(request.scope.get('route'),'path',request.url.path)
+            table='roles' if '/roles' in request.url.path else 'profiles'
+            await run_in_threadpool(record_denial,engine,actor,target,table,route,request.method,getattr(request.state,'denial_code','FORBIDDEN'))
+        except Exception:
+            logging.getLogger('app').error('rbac_denial_audit_failed',extra={'request_id':request.state.request_id})
     response.headers["X-Request-ID"] = request.state.request_id
     logging.getLogger("app").info("%s %s %d %.3fs", request.method, request.url.path,
                                   response.status_code, time.monotonic() - start,
