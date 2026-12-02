@@ -132,6 +132,7 @@ def test_rbac_tables_are_read_only_for_authenticated_and_own_profile_only(db,adm
         db.execute(text("SELECT set_config('request.jwt.claim.sub',:id,true)"),{'id':str(viewer.id)})
         db.execute(text('SET LOCAL ROLE authenticated'))
         assert db.scalar(text('SELECT count(*) FROM profiles WHERE id<>:id'),{'id':viewer.id})==0
+        assert db.scalar(text('SELECT count(*) FROM profiles WHERE id=:id'),{'id':viewer.id})==1
         for table in ['roles','role_permissions','permissions','profiles','audit_logs']:
             assert not db.scalar(text("SELECT has_table_privilege(current_user,:table,'INSERT,UPDATE,DELETE')"),{'table':table})
 
