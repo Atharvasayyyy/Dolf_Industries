@@ -39,6 +39,7 @@ def audit(db: Session, table: str, uid: UUID, action: str, actor: UUID,
 def role_out(db: Session, role: Role) -> s.RoleOut:
     result = s.RoleOut.model_validate(role)
     result.permission_ids = repo.role_permission_ids(db, role.id)
+    result.assigned_user_count = db.scalar(select(func.count()).select_from(Profile).where(Profile.role_id==role.id)) or 0
     return result
 
 
@@ -77,43 +78,37 @@ def delete_role(db: Session, uid: UUID) -> None:
     role = repo.get(db, Role, uid, lock=True)
     if role.is_system:
         raise AppError(409, "SYSTEM_ROLE", "Super Admin is locked")
-    if db.scalar(select(Profile.id).where(Profile.role_id == uid).limit(1)):
-        raise AppError(409, "ROLE_ASSIGNED", "This role still has assigned users")
+    count = db.scalar(select(func.count()).select_from(Profile).where(Profile.role_id==uid)) or 0
+    if count:
+        raise AppError(409, "ROLE_ASSIGNED", f"This role still has {count} assigned user(s). Reassign them before deleting the role.")
     db.execute(delete(RolePermission).where(RolePermission.role_id == uid))
     db.delete(role)
     db.flush()
 
 
 def create_user(db: Session, data: s.UserIn, actor: UUID | None = None) -> Profile:
-    # Lock coordinates role assignment with deletion and last-admin checks.
-    target_role = repo.get(db, Role, data.role_id, lock=True)
+    # Auth's INSERT trigger validates the role FK in the same transaction. Do not
+    # hold an API-side row lock while waiting for that separate Auth transaction.
+    target_role = repo.get(db, Role, data.role_id)
     if actor is not None:
         rbac.assignable(db, actor, target_role)
+    email = str(data.email).lower()
+    if db.scalar(select(Profile.id).where(func.lower(Profile.email) == email)):
+        raise AppError(409, 'EMAIL_EXISTS', 'A staff account already uses this email', [{'field':'email','message':'Email already exists'}])
+    if not db.scalar(text("SELECT to_regprocedure('public.provision_staff_profile()') IS NOT NULL")):
+        raise AppError(503, 'ATOMIC_AUTH_REQUIRED', 'Apply the staff provisioning migration to the same Supabase database used by Auth')
     client = auth_admin()
     try:
-        result = client.auth.admin.create_user({"email": str(data.email), "password": data.password,
-                                                "email_confirm": True})
+        result = client.auth.admin.create_user({"email": email, "password": data.password,
+            "email_confirm": True, 'app_metadata': {'dolf_staff': {'name':data.name,'role_id':str(data.role_id),'actor_id':str(actor) if actor else None}}})
     except Exception:
         raise AppError(409, "AUTH_CREATE_FAILED", "Unable to create Auth user; check email and password policy") from None
     if result.user is None:
         raise AppError(502, "AUTH_CREATE_FAILED", "Auth did not return a user")
     uid = UUID(result.user.id)
-    actor = actor or uid
-    try:
-        db.execute(text("SELECT set_config('app.current_user_id', :uid, true)"), {"uid": str(actor)})
-        profile = Profile(id=uid, name=data.name, email=str(data.email), role_id=data.role_id)
-        db.add(profile)
-        db.flush()
-        audit(db, "profiles", uid, "USER_CREATED", actor)
-        # Commit here to catch deferred/commit failures before leaving the compensation scope.
-        db.commit()
-    except Exception:
-        db.rollback()
-        try:
-            client.auth.admin.delete_user(str(uid))
-        except Exception:
-            raise AppError(502, "AUTH_COMPENSATION_FAILED", "Profile creation failed; remove orphan Auth user in Supabase") from None
-        raise
+    profile = db.get(Profile, uid)
+    if profile is None:
+        raise AppError(502, 'AUTH_PROFILE_MISSING', 'Auth did not provision the staff profile')
     return profile
 
 
@@ -131,6 +126,8 @@ def update_user(db: Session, uid: UUID, data: s.UserUpdate, user: Principal) -> 
         count = db.scalar(select(func.count()).select_from(Profile).join(Role).where(Role.is_system, Profile.is_active)) or 0
         if count <= 1:
             raise AppError(409, "LAST_ADMIN", "The last active Super Admin cannot be deactivated or demoted")
+    if uid == user.profile.id and not data.is_active:
+        raise AppError(409, 'OWN_ACCOUNT', 'You cannot deactivate your own account')
     was_active = profile.is_active
     profile.name, profile.role_id, profile.is_active = data.name, data.role_id, data.is_active
     db.flush()
@@ -142,11 +139,49 @@ def update_user(db: Session, uid: UUID, data: s.UserUpdate, user: Principal) -> 
 def reset_password(db: Session, uid: UUID, data: s.PasswordIn, actor: UUID) -> None:
     target = repo.get(db, Profile, uid)
     rbac.assignable(db, actor, repo.get(db, Role, target.role_id))
+    if uid == actor:
+        raise AppError(409, 'OWN_ACCOUNT', 'Use My profile to change your own password')
     try:
         auth_admin().auth.admin.update_user_by_id(str(uid), {"password": data.password})
     except Exception:
         raise AppError(502, "PASSWORD_RESET_FAILED", "Auth could not update this password") from None
-    audit(db, "profiles", uid, "PASSWORD_RESET", actor)
+    audit(db, "profiles", uid, "PASSWORD_RESET", actor, {'password_reset':False}, {'password_reset':True})
+
+
+def assignable_roles(db: Session, user: Principal) -> list[s.RoleOut]:
+    result = []
+    for role in db.scalars(select(Role).order_by(Role.name)):
+        try:
+            rbac.assignable(db, user.profile.id, role)
+        except AppError:
+            continue
+        result.append(role_out(db, role))
+    return result
+
+
+def users_out(db: Session, rows: list[Profile]) -> list[s.UserOut]:
+    roles = {role.id:role for role in db.scalars(select(Role))}
+    active_admins = set(db.scalars(select(Profile.id).join(Role).where(Role.is_system,Profile.is_active)))
+    return [s.UserOut.model_validate(row).model_copy(update={
+        'role_name':roles[row.role_id].name, 'is_super_admin':roles[row.role_id].is_system,
+        'is_last_active_super_admin':row.id in active_admins and len(active_admins)==1,
+    }) for row in rows]
+
+
+def delete_user(db: Session, uid: UUID, user: Principal) -> None:
+    profile = repo.get(db, Profile, uid)
+    role = repo.get(db, Role, profile.role_id)
+    rbac.assignable(db, user.profile.id, role)
+    if uid == user.profile.id:
+        raise AppError(409, 'OWN_ACCOUNT', 'You cannot delete your own account')
+    if role.is_system and profile.is_active and (db.scalar(select(func.count()).select_from(Profile).join(Role).where(Role.is_system,Profile.is_active)) or 0)<=1:
+        raise AppError(409, 'LAST_ADMIN', 'The last active Super Admin cannot be removed')
+    before={'name':profile.name,'email':profile.email,'role_id':str(profile.role_id),'is_active':profile.is_active}
+    try:
+        auth_admin().auth.admin.delete_user(str(uid))
+    except Exception:
+        raise AppError(409, 'STAFF_REFERENCED', 'This account cannot be removed. Deactivate it instead if it has business records.') from None
+    audit(db,'profiles',uid,'USER_DELETED',user.profile.id,before,{'deleted':True})
 
 
 def save_customer(db: Session, data: s.CustomerIn, uid: UUID | None = None) -> Customer:

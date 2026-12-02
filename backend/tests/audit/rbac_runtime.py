@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
+import secrets
 
 ROOT = Path(__file__).resolve().parents[3]
 BACKEND = ROOT / 'backend'
@@ -30,5 +32,22 @@ if __name__ == '__main__':
     command = sys.argv[1:]
     if command == ['check']:
         print('Disposable Supabase ready: Auth 127.0.0.1:15421, DB 127.0.0.1:15422 (keys withheld)')
+    elif command == ['bootstrap']:
+        os.environ.update(env)
+        sys.path.insert(0,str(BACKEND))
+        from app.core.db import SessionLocal
+        from app.models.entities import Profile
+        from sqlalchemy import select
+        email='audit-admin@rbac.example.com'
+        with SessionLocal() as db:
+            exists=db.scalar(select(Profile.id).where(Profile.email==email))
+        if exists:
+            print('Disposable audit Super Admin already exists; credentials retained privately.')
+        else:
+            password=secrets.token_urlsafe(24)
+            from scripts.create_super_admin import main
+            sys.argv=['create_super_admin','--email',email,'--password',password,'--name','Audit Super Admin']
+            main()
+            Path(tempfile.gettempdir(),'dolf-rbac-audit-admin.json').write_text(json.dumps({'email':email,'password':password}),encoding='utf-8')
     else:
         raise SystemExit(subprocess.run(command, cwd=BACKEND, env=env).returncode)

@@ -45,6 +45,7 @@ class RoleOut(RecordOut):
     description: str | None
     is_system: bool
     permission_ids: list[UUID] = []
+    assigned_user_count: int = 0
 
 
 class UserIn(Schema):
@@ -69,6 +70,9 @@ class UserOut(RecordOut):
     email: str
     role_id: UUID
     is_active: bool
+    role_name: str | None = None
+    is_super_admin: bool = False
+    is_last_active_super_admin: bool = False
 
 
 class Me(UserOut):
