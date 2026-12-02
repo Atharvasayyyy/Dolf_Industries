@@ -41,7 +41,20 @@ export async function apiResponse(path: string, options: RequestInit = {}, retry
 export async function api<T>(path: string, options: RequestInit = {}, retry = true): Promise<T> {
   return (await apiResponse(path, options, retry)).json() as Promise<T>;
 }
-export const send = <T,>(path: string, method: string, body?: unknown) => api<T>(path, { method, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+// Form controls represent unset dates/numbers as strings; the API uses JSON null.
+// Keep ordinary text (and required numeric zero) intact.
+export function normalizeFormPayload(value: unknown, field = ''): unknown {
+  if (typeof value === 'string' && !value.trim() && (
+    field.endsWith('_date') || field.endsWith('_id') ||
+    ['manufacturing_days','planned_days','email'].includes(field)
+  )) return null;
+  if (Array.isArray(value)) return value.map(item => normalizeFormPayload(item));
+  if (value instanceof Date) return value.toISOString();
+  if (value !== null && typeof value === 'object') return Object.fromEntries(
+    Object.entries(value).map(([key,item]) => [key,normalizeFormPayload(item,key)]));
+  return value;
+}
+export const send = <T,>(path: string, method: string, body?: unknown) => api<T>(path, { method, ...(body !== undefined ? { body: JSON.stringify(normalizeFormPayload(body)) } : {}) });
 export async function allRows<T>(path: string): Promise<T[]> {
   const result: T[] = [];
   for (let page = 1; ; page++) {

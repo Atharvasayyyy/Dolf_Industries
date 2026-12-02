@@ -3,7 +3,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.schemas.admin import Page
 class S(BaseModel): model_config=ConfigDict(from_attributes=True, str_strip_whitespace=True, extra='forbid')
 class SupplierIn(S): name:str=Field(min_length=1); contact_person:str|None=None; phone:str|None=None; email:str|None=None; address:str|None=None; is_active:bool=True
@@ -23,7 +23,16 @@ class OutwardIn(S): material_id:UUID; job_id:UUID; txn_date:date; issued_qty:Dec
 class AdjustmentIn(S): material_id:UUID; txn_date:date; adjustment_qty:Decimal; reason:str=Field(min_length=1)
 class StockOut(S): id:UUID; txn_type:str; material_id:UUID; job_id:UUID|None; txn_date:date; accepted_qty:Decimal|None; issued_qty:Decimal|None; adjustment_qty:Decimal|None; grn_number:str|None; created_at:datetime; updated_at:datetime
 class BalanceOut(S): material_id:UUID; job_id:UUID|None; balance:Decimal
-class PlanIn(S): drawing_available:bool=False; drawing_received_date:date|None=None; all_materials_available:bool=False; material_remarks:str|None=None; planned_start_date:date|None=None; actual_start_date:date|None=None; manufacturing_days:Decimal|None=None; planned_completion_date:date|None=None; expected_completion_date:date|None=None; status:str='not_taken_up'; stage_days:dict[UUID,Decimal]=Field(default_factory=dict)
+class PlanIn(S):
+    drawing_available:bool=False; drawing_received_date:date|None=None; all_materials_available:bool=False; material_remarks:str|None=None; planned_start_date:date|None=None; actual_start_date:date|None=None; manufacturing_days:int|None=Field(default=None,ge=0); planned_completion_date:date|None=None; expected_completion_date:date|None=None; status:str='not_taken_up'; stage_days:dict[UUID,Decimal]=Field(default_factory=dict)
+
+    @model_validator(mode='after')
+    def completion_dates(self):
+        for name in ('planned_completion_date','expected_completion_date'):
+            completion=getattr(self,name)
+            if self.planned_start_date and completion and completion < self.planned_start_date:
+                raise ValueError(f'{name} must be on or after planned_start_date')
+        return self
 class PlanOut(PlanIn): id:UUID; job_tag_id:UUID; created_at:datetime; updated_at:datetime
 class StageOut(S): id:UUID; job_tag_id:UUID; stage_template_id:UUID; planned_days:Decimal; status:str; completed_at:datetime|None; name:str|None=None; sequence:int|None=None
 class StageUpdate(S): status:Literal['pending','in_progress','done']; planned_days:Decimal|None=None

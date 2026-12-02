@@ -1,5 +1,5 @@
 ﻿import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { api, apiResponse, ApiError } from "./api";
+import { api, apiResponse, ApiError, send } from "./api";
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   refreshSession: vi.fn(),
@@ -23,6 +23,14 @@ beforeEach(() => {
   mocks.toast.mockReset();
 });
 afterEach(() => vi.unstubAllGlobals());
+test('all form mutations normalize blank optional dates and numbers, recursively', async () => {
+  vi.mocked(fetch).mockResolvedValue(new Response('{}'));
+  await send('/jobs', 'POST', {po_date:'',delivery_date:'  ',notes:'',email:'',
+    plans:[{manufacturing_days:'',planned_start_date:'',manufacturing_team:'',stage_template_id:''}],po_value:0});
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).toEqual({
+    po_date:null,delivery_date:null,notes:'',email:null,
+    plans:[{manufacturing_days:null,planned_start_date:null,manufacturing_team:'',stage_template_id:null}],po_value:0});
+});
 test("binary requests refresh an expired session once and preserve the response", async () => {
   mocks.getSession
     .mockResolvedValueOnce({ data: { session: { access_token: "old-token" } } })

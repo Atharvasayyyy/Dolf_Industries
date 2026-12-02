@@ -140,13 +140,16 @@ export default function ProductionPage() {
               .slice(0, 10)
           : null;
       await send(`/production/tags/${selectedTag}/plan`, "PUT", {
-        ...plan,
+        drawing_available: plan.drawing_available,
+        all_materials_available: plan.all_materials_available,
+        material_remarks: plan.material_remarks,
+        status: plan.status,
         planned_start_date: plan.planned_start_date || null,
         actual_start_date: plan.actual_start_date || null,
         drawing_received_date: plan.drawing_received_date || null,
         planned_completion_date: plan.planned_completion_date || completion,
         expected_completion_date: plan.expected_completion_date || completion,
-        manufacturing_days: plan.manufacturing_days ? days : null,
+        manufacturing_days: plan.manufacturing_days !== "" && plan.manufacturing_days != null ? days : null,
       });
       setMessage("Production plan saved.");
       await qc.invalidateQueries({

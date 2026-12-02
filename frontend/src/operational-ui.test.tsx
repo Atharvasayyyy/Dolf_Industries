@@ -54,6 +54,27 @@ test('production history consumes server pagination and loads the next page', as
   expect(mocks.api).toHaveBeenCalledWith('/production/tags/tag-1/updates?page=2&page_size=10');
 });
 
+test('loaded production plans save only input fields and retain explicit zero days', async () => {
+  mocks.api.mockImplementation(async (path: string) => {
+    if (path === '/production/jobs') return [{job_id:'job-1',job_number:'PLAN-1',status:'planned'}];
+    if (path.startsWith('/jobs?')) return {items:[]};
+    if (path === '/production/jobs/job-1/tags') return {tags:[{id:'tag-1',tag_number:'TAG/1',quantity:1}]};
+    if (path.includes('/updates?')) return {items:[],total:0,page_size:10};
+    if (path.endsWith('/plan')) return {id:'server-id',job_tag_id:'tag-1',created_at:'2026-12-01',updated_at:'2026-12-01',drawing_available:true,all_materials_available:false,material_remarks:'Existing',manufacturing_days:'0',status:'planned'};
+    return [];
+  });
+  mocks.send.mockResolvedValue({});
+  open(<Production />);
+  fireEvent.click(await screen.findByRole('button',{name:/PLAN-1/}));
+  fireEvent.click(await screen.findByRole('button',{name:/TAG\/1/}));
+  await screen.findByDisplayValue('Existing');
+  fireEvent.click(screen.getByRole('button',{name:'Save plan'}));
+  await waitFor(() => expect(mocks.send).toHaveBeenCalled());
+  const body = mocks.send.mock.calls[0][2];
+  expect(body).toMatchObject({manufacturing_days:0,status:'planned',drawing_available:true});
+  for (const key of ['id','job_tag_id','created_at','updated_at']) expect(body).not.toHaveProperty(key);
+});
+
 test("shared summaries retain filtering and expose selection without fabricated loading values", () => {
   const select = vi.fn();
   const items = [
