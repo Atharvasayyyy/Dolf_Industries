@@ -143,7 +143,7 @@ export default function ProcurementPage() {
     ).length,
     closed: (orders.data ?? []).filter((x) => x.status === "closed").length,
     pending: (orders.data ?? []).reduce(
-      (n, x) => n + Number(x.pending_amount || 0),
+      (n, x) => n + Number(x.pending_quantity || 0),
       0,
     ),
   };
@@ -267,7 +267,7 @@ export default function ProcurementPage() {
                           <td>{x.job_number ?? "General stock"}</td>
                           <td>{date(x.delivery_date)}</td>
                           <td>{x.status}</td>
-                          <td>{money(x.pending_amount)}</td>
+                          <td>{money(x.pending_quantity)}</td>
                         </tr>
                       ))}
                   </tbody>
@@ -416,7 +416,7 @@ export default function ProcurementPage() {
                     <td>{date(x.po_date)}</td>
                     <td>{date(x.delivery_date)}</td>
                     <td>{money(x.total_amount)}</td>
-                    <td>{money(x.pending_amount)}</td>
+                    <td>{money(x.pending_quantity)}</td>
                     <td>{x.status}</td>
                     <td>
                       <Button
@@ -805,11 +805,11 @@ function PurchaseOrderDetail({
         </div>
         <div>
           <span className="muted text-xs">Received</span>
-          <strong className="block">{money(order.received_amount)}</strong>
+          <strong className="block">{money(order.received_quantity)}</strong>
         </div>
         <div>
           <span className="muted text-xs">Pending</span>
-          <strong className="block">{money(order.pending_amount)}</strong>
+          <strong className="block">{money(order.pending_quantity)}</strong>
         </div>
       </div>
       <TableScroll>

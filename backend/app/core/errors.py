@@ -35,6 +35,9 @@ def install_errors(app: FastAPI) -> None:
                     "invoices_number_ci": "Invoice Number already exists",
                     "roles_name_ci": "Role name already exists (case-insensitive)",
                     "profiles_email_ci": "A staff account already uses this email"}
+        messages.update({'grn_number_ci':'GRN Number already exists (case-insensitive)',
+                         'po_number_ci':'PO Number already exists (case-insensitive)',
+                         'suppliers_name_ci':'Supplier name already exists (case-insensitive)'})
         details = [{"field": "name", "message": messages[constraint]}] if constraint == 'roles_name_ci' else None
         return JSONResponse(status_code=409, content={"error": {"code": "CONFLICT",
             "message": messages.get(constraint, "Record conflicts with existing data"), "details": details}})

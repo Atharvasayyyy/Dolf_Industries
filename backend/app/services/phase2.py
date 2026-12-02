@@ -35,7 +35,7 @@ def save_material(db:Session,data:s.MaterialIn,uid:UUID|None=None):
     for k,v in data.model_dump().items(): setattr(row,k,v)
     db.add(row);db.flush();return row
 def save_po(db:Session,data:s.POIn,uid:UUID|None=None):
-    row=db.get(PurchaseOrder,uid) if uid else PurchaseOrder(status='open');
+    row=db.scalar(select(PurchaseOrder).where(PurchaseOrder.id==uid).with_for_update()) if uid else PurchaseOrder(status='open');
     if row is None: raise AppError(404,'NOT_FOUND','Purchase order not found')
     duplicate = db.scalar(select(PurchaseOrder.id).where(func.lower(PurchaseOrder.po_number) == data.po_number.lower(), PurchaseOrder.id != (uid or UUID(int=0))))
     if duplicate: raise AppError(409,'DUPLICATE_PO_NUMBER','A purchase order with this reference already exists')
@@ -45,18 +45,25 @@ def save_po(db:Session,data:s.POIn,uid:UUID|None=None):
     if uid: db.query(PurchaseOrderItem).filter(PurchaseOrderItem.purchase_order_id==uid).delete(synchronize_session=False)
     for item in data.items: db.add(PurchaseOrderItem(purchase_order_id=row.id,**item.model_dump()))
     db.flush()
+    derive_po_status(db,row.id)
     if uid: audit(db, 'purchase_orders', row.id, 'PURCHASE_ORDER_UPDATED', None, before, {'po_number': row.po_number, 'status': row.status})
     return row
 def po_out(db:Session,row:PurchaseOrder):
     supplier = db.get(Supplier, row.supplier_id)
     job = db.get(Job, row.job_id) if row.job_id else None
-    items=[]; total=Decimal(0); received_total=Decimal(0)
-    for item in db.scalars(select(PurchaseOrderItem).where(PurchaseOrderItem.purchase_order_id==row.id)):
+    items=[]; total=Decimal(0)
+    received_by_material=dict(db.execute(select(StockTransaction.material_id,func.sum(StockTransaction.accepted_qty)).where(StockTransaction.purchase_order_id==row.id,StockTransaction.txn_type=='inward').group_by(StockTransaction.material_id)).all())
+    remaining=dict(received_by_material)
+    ordered_total=Decimal(0)
+    received_total=Decimal(0)
+    for item in db.scalars(select(PurchaseOrderItem).where(PurchaseOrderItem.purchase_order_id==row.id).order_by(PurchaseOrderItem.created_at,PurchaseOrderItem.id)):
         ordered = item.quantity * item.item_rate; total += ordered
-        received = db.scalar(select(func.coalesce(func.sum(StockTransaction.accepted_qty),0)).where(StockTransaction.purchase_order_id==row.id, StockTransaction.material_id==item.material_id, StockTransaction.txn_type=='inward')) or Decimal(0)
+        ordered_total += item.quantity
+        received = min(item.quantity,remaining.get(item.material_id,Decimal(0)))
+        remaining[item.material_id]=remaining.get(item.material_id,Decimal(0))-received
         received_total += received
         items.append(s.POItemOut.model_validate({k: getattr(item, k) for k in ('id','purchase_order_id','material_id','item_description','quantity','item_rate','created_at','updated_at')} | {'received_qty': received, 'pending_qty': max(item.quantity-received, Decimal(0)), 'total_amount': ordered}))
-    return s.POOut(**{k:getattr(row,k) for k in ('id','po_number','po_date','supplier_id','job_id','delivery_date','delivery_terms','payment_terms','insurance_scope','test_certificate_required','status','notes','created_at','updated_at')}, supplier_name=supplier.name if supplier else None, job_number=job.job_number if job else None, total_amount=total, received_amount=received_total, pending_amount=max(sum((x.quantity for x in db.scalars(select(PurchaseOrderItem).where(PurchaseOrderItem.purchase_order_id==row.id))), Decimal(0))-received_total, Decimal(0)), items=items)
+    return s.POOut(**{k:getattr(row,k) for k in ('id','po_number','po_date','supplier_id','job_id','delivery_date','delivery_terms','payment_terms','insurance_scope','test_certificate_required','status','notes','created_at','updated_at')}, supplier_name=supplier.name if supplier else None, job_number=job.job_number if job else None, total_amount=total, received_quantity=received_total, pending_quantity=max(ordered_total-received_total,Decimal(0)), items=items)
 def _job_ok(db:Session,job_id:UUID):
     job=db.get(Job,job_id)
     if not job or job.status=='cancelled': raise AppError(409,'INVALID_JOB','Job does not exist or is cancelled')
@@ -66,11 +73,16 @@ def inward(db:Session,data:s.InwardIn,actor:UUID|None=None):
     if data.rejected_qty>0 and not data.rejection_reason: raise AppError(422,'REJECTION_REASON_REQUIRED','Rejection reason is required')
     if data.job_id:_job_ok(db,data.job_id)
     if data.purchase_order_id:
-        po = db.get(PurchaseOrder, data.purchase_order_id)
+        # All receipt paths lock PO before material; the material lock also serializes issues.
+        po = db.scalar(select(PurchaseOrder).where(PurchaseOrder.id==data.purchase_order_id).with_for_update())
         if not po: raise AppError(404, 'NOT_FOUND', 'Purchase order not found')
+    get(db,Material,data.material_id,lock=True)
+    if data.purchase_order_id:
         ordered = db.scalar(select(func.coalesce(func.sum(PurchaseOrderItem.quantity),0)).where(PurchaseOrderItem.purchase_order_id==po.id, PurchaseOrderItem.material_id==data.material_id)) or Decimal(0)
         received = db.scalar(select(func.coalesce(func.sum(StockTransaction.accepted_qty),0)).where(StockTransaction.purchase_order_id==po.id, StockTransaction.material_id==data.material_id, StockTransaction.txn_type=='inward')) or Decimal(0)
-        if ordered and received + data.accepted_qty > ordered:
+        if ordered <= 0:
+            raise AppError(409,'MATERIAL_NOT_ORDERED','Material must have a positive ordered quantity on this purchase order')
+        if received + data.accepted_qty > ordered:
             raise AppError(409, 'RECEIPT_EXCEEDS_ORDERED', 'Accepted quantity exceeds the ordered quantity; review the discrepancy before receiving it')
     row=StockTransaction(txn_type='inward',**data.model_dump());db.add(row);db.flush()
     if data.purchase_order_id: derive_po_status(db,data.purchase_order_id)
@@ -91,9 +103,10 @@ def adjustment(db:Session,data:s.AdjustmentIn):
 def derive_po_status(db:Session,po_id:UUID):
     po=db.get(PurchaseOrder,po_id)
     if not po:return
-    ordered=sum((x.quantity for x in db.scalars(select(PurchaseOrderItem).where(PurchaseOrderItem.purchase_order_id==po_id))),Decimal(0))
-    received=db.scalar(select(func.coalesce(func.sum(StockTransaction.accepted_qty),0)).where(StockTransaction.purchase_order_id==po_id,StockTransaction.txn_type=='inward')) or Decimal(0)
-    po.status='closed' if ordered and received>=ordered else 'partially_received' if received>0 else 'open';db.flush()
+    ordered=dict(db.execute(select(PurchaseOrderItem.material_id,func.sum(PurchaseOrderItem.quantity)).where(PurchaseOrderItem.purchase_order_id==po_id).group_by(PurchaseOrderItem.material_id)).all())
+    received=dict(db.execute(select(StockTransaction.material_id,func.sum(StockTransaction.accepted_qty)).where(StockTransaction.purchase_order_id==po_id,StockTransaction.txn_type=='inward').group_by(StockTransaction.material_id)).all())
+    closed=bool(ordered) and all(material is not None and qty>0 and received.get(material,0)>=qty for material,qty in ordered.items())
+    po.status='closed' if closed else 'partially_received' if any(qty>0 for qty in received.values()) else 'open';db.flush()
 def save_plan(db:Session,tag_id:UUID,data:s.PlanIn):
     db.get(JobTag,tag_id) or (_ for _ in ()).throw(AppError(404,'NOT_FOUND','Tag not found'))
     row=db.scalar(select(ProductionPlan).where(ProductionPlan.job_tag_id==tag_id)) or ProductionPlan(job_tag_id=tag_id)
