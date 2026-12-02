@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     supabase_url: str = ""
     supabase_service_role_key: str = ""
     supabase_jwt_secret: str = ""
+    storage_bucket: str = "job-files"
     jwt_audience: str = "authenticated"
     cors_origins: list[str] = ["http://localhost:5173"]
 

@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.responses import Response
 
-from app.api.v1 import access, audit, customers, dashboard, invoices, jobs, phase2, phase3
+from app.api.v1 import access, attachments, audit, customers, dashboard, invoices, jobs, phase2, phase3
 from app.core.config import settings
 from app.core.errors import install_errors
 from app.core.logging import configure_logging
@@ -19,7 +19,7 @@ app = FastAPI(title="Dolphine Manufacturing", version="1.0.0",
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins,
                    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
                    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
-                   expose_headers=["X-Request-ID"])
+                   expose_headers=["X-Request-ID", "Content-Disposition"])
 install_errors(app)
 
 
@@ -42,5 +42,5 @@ def health() -> Message:
     return Message(message="ok")
 
 
-for router in (access.router, customers.router, jobs.router, invoices.router, audit.router, dashboard.router, phase2.router, phase3.router):
+for router in (access.router, customers.router, jobs.router, invoices.router, audit.router, dashboard.router, phase2.router, phase3.router, attachments.router):
     app.include_router(router, prefix="/api/v1")

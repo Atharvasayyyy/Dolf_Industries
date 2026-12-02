@@ -85,18 +85,3 @@ def inspection_update(tag_id:UUID,uid:UUID,data:s.InspectionIn,db:DB):return svc
 def quality_clear(tag_id:UUID,db:DB,user:User):return svc.clearance(db,tag_id,user.profile.id)
 @router.get('/quality/tags/{tag_id}/clearance',response_model=s.ClearanceOut|None,dependencies=[Depends(permit('quality','view'))])
 def quality_clearance_status(tag_id:UUID,db:DB):return db.scalar(__import__('sqlalchemy').select(FinalClearance).where(FinalClearance.job_tag_id==tag_id))
-@router.post('/attachments/request',response_model=s.SignedUpload,dependencies=[Depends(permit('attachments','create'))])
-def attachment_request(data:s.AttachmentRequest,db:DB,user:User):
-    svc.validate_attachment(data); path=f"{data.entity_type}/{data.entity_id}/{uuid4()}-{data.file_name}"; row=Attachment(entity_type=data.entity_type,entity_id=data.entity_id,job_id=data.job_id,file_name=data.file_name,storage_path=path,content_type=data.content_type,size_bytes=data.size_bytes,uploaded_by=user.profile.id);db.add(row);db.flush();return {'attachment':row,'signed_url':path}
-@router.get('/attachments',response_model=list[s.AttachmentOut],dependencies=[Depends(permit('attachments','view'))])
-def attachment_list(entity_type:str,entity_id:UUID,db:DB):return list(db.scalars(__import__('sqlalchemy').select(Attachment).where(Attachment.entity_type==entity_type,Attachment.entity_id==entity_id).order_by(Attachment.created_at.desc())))
-@router.delete('/attachments/{uid}',dependencies=[Depends(permit('attachments','delete'))])
-def attachment_delete(uid:UUID,db:DB):
-    row=db.get(Attachment,uid)
-    if not row: raise __import__('app.core.errors',fromlist=['AppError']).AppError(404,'NOT_FOUND','Attachment not found')
-    db.delete(row);return {'message':'Attachment deleted'}
-@router.get('/attachments/{uid}/download',dependencies=[Depends(permit('attachments','view'))])
-def attachment_download(uid:UUID,db:DB):
-    row=db.get(Attachment,uid)
-    if not row: raise __import__('app.core.errors',fromlist=['AppError']).AppError(404,'NOT_FOUND','Attachment not found')
-    return {'signed_url':row.storage_path,'expires_in':3600}

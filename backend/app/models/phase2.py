@@ -30,3 +30,9 @@ class FinalClearance(Record):
     __tablename__='final_clearances'; job_tag_id: Mapped[UUID]=mapped_column(ForeignKey('job_tags.id')); cleared: Mapped[bool]=mapped_column(Boolean); cleared_by: Mapped[UUID|None]=mapped_column(ForeignKey('profiles.id')); cleared_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True))
 class Attachment(Record):
     __tablename__='attachments'; entity_type: Mapped[str]=mapped_column(Text); entity_id: Mapped[UUID]; job_id: Mapped[UUID|None]=mapped_column(ForeignKey('jobs.id')); file_name: Mapped[str]=mapped_column(Text); storage_path: Mapped[str]=mapped_column(Text); content_type: Mapped[str]=mapped_column(Text); size_bytes: Mapped[int]=mapped_column(Integer); uploaded_by: Mapped[UUID|None]=mapped_column(ForeignKey('profiles.id'))
+    upload_status: Mapped[str]=mapped_column(Text, default='pending')
+    uploaded_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True))
+    content_sha256: Mapped[str|None]=mapped_column(Text)
+    archived_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True))
+    archived_by: Mapped[UUID|None]=mapped_column(ForeignKey('profiles.id'))
+    archive_reason: Mapped[str|None]=mapped_column(Text)

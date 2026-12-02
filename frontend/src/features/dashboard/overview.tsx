@@ -1,24 +1,774 @@
-import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { ArrowUpRight, CalendarDays, Factory, RefreshCw } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { api } from '../../lib/api';
-import type { ManagementDashboard, ProductionDashboard, AccountJob } from '../../lib/types';
-import { date, money } from '../../lib/format';
-import { PageHeader } from '../../components/page-header';
-import { Button } from '../../components/ui/button';
+﻿import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useSearchParams } from "react-router-dom";
+import { Plus, RefreshCw } from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { api } from "../../lib/api";
+import type {
+  DashboardJob,
+  ManagementDashboard,
+  ManagementSection,
+} from "../../lib/types";
+import { date } from "../../lib/format";
+import { financialMoney as money, pageOf } from "../accounts/finance";
+import { usePermissions } from "../../hooks/usePermissions";
+import { PageHeader } from "../../components/page-header";
+import { Button } from "../../components/ui/button";
+import { EmptyState } from "../../components/empty-state";
+import { TableScroll } from "../../components/table-scroll";
+import { Pagination } from "../../components/pagination";
+import { StatusBadge } from "../../components/status-badge";
 
-export default function Dashboard(){
-  const [q,setQ]=useState(''); const [status,setStatus]=useState(''); const [from,setFrom]=useState(''); const [to,setTo]=useState('');
-  const management=useQuery({queryKey:['management-dashboard'],queryFn:()=>api<ManagementDashboard>('/dashboards/management')});
-  const production=useQuery({queryKey:['production-dashboard'],queryFn:()=>api<ProductionDashboard>('/dashboards/production')});
-  const d=management.data;
-  const matches=(j:AccountJob)=>!q||`${j.job_number} ${j.customer_name}`.toLowerCase().includes(q.toLowerCase());
-  const filtered=(section:{jobs:AccountJob[]})=>section.jobs.filter(j=>matches(j)&&(!status||j.status===status)&&(!from||!!j.delivery_date&&j.delivery_date>=from)&&(!to||!!j.delivery_date&&j.delivery_date<=to));
-  const recent=useMemo(()=>[...(d?.orders_on_hand.jobs??[])].slice(0,8),[d]);
-  if(management.error)return <div className="empty-state"><h2>Unable to load management dashboard</h2><p>{management.error.message}</p><Button onClick={()=>void management.refetch()}>Retry</Button></div>;
-  if(management.isPending||!d)return <div className="p-8"><div className="skeleton h-10 w-64 rounded"/><div className="skeleton h-56 mt-6 rounded-xl"/></div>;
-  const sections=[['Not taken up',d.not_taken_up],['Planned',d.planned],['In production',d.in_production]] as const;
-  const delivery=[['Due this month',d.due_this_month],['Due next month',d.due_next_month],['Due after next month',d.due_after_next_month]] as const;
-  return <><PageHeader title="Management dashboard" subtitle="Orders, delivery commitments and production performance"><Button variant="outline" onClick={()=>{void management.refetch();void production.refetch()}}><RefreshCw size={15}/>Refresh</Button></PageHeader><div className="panel p-4 mb-5"><div className="grid md:grid-cols-4 gap-3"><label className="field"><span>Job number or client</span><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search…"/></label><label className="field"><span>Job status</span><select value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option><option value="active">Active</option><option value="hold">On hold</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></label><label className="field"><span>Delivery from</span><input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label className="field"><span>Delivery to</span><input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div></div><div className="kpi-grid"><Link to="/jobs" className="kpi-card"><span className="muted text-sm">Total orders</span><strong>{d.total_orders}</strong><span className="kpi-foot">{money(d.orders_on_hand.value)} on hand <ArrowUpRight size={13}/></span></Link><Link to="/jobs?status=active" className="kpi-card"><span className="muted text-sm">Active jobs</span><strong>{d.active}</strong></Link><Link to="/jobs?status=hold" className="kpi-card"><span className="muted text-sm">On hold</span><strong>{d.hold}</strong></Link><Link to="/jobs?status=completed" className="kpi-card"><span className="muted text-sm">Completed</span><strong>{d.completed}</strong></Link></div><div className="grid xl:grid-cols-3 gap-5 mt-5">{delivery.map(([label,section])=><section className="panel p-5" key={label}><div className="flex justify-between"><h2>{label}</h2><CalendarDays size={18} className="muted"/></div><strong className="text-3xl block mt-4">{section.count}</strong><p className="muted">{money(section.value)} PO value</p></section>)}</div><section className="panel p-5 mt-5"><div className="panel-heading"><div><h2>Production overview</h2><p className="muted text-sm mt-1">Tag planning status aggregated by job</p></div><Factory size={20} className="muted"/></div><div className="grid md:grid-cols-3 gap-4 mt-4">{sections.map(([label,section])=><div className="border border-[var(--line)] rounded-xl p-4" key={label}><div className="flex justify-between"><h3>{label}</h3><strong>{section.count}</strong></div><p className="muted text-sm mt-1">{money(section.value)} PO value</p><div className="mt-3 space-y-2">{filtered(section).slice(0,4).map(j=><Link className="block text-link text-sm" to={`/jobs/${j.id}`} key={j.id}>{j.job_number} · {j.customer_name}</Link>)}</div></div>)}</div></section><div className="grid xl:grid-cols-2 gap-5 mt-5"><section className="panel p-5"><h2>Production performance</h2><div className="grid grid-cols-3 gap-3 text-center mt-4"><div><strong className="text-2xl block">{production.data?.in_progress.length??d.in_production.count}</strong><span className="muted text-xs">In progress</span></div><div><strong className="text-2xl block">{production.data?.last_month_completed_dispatched.length??0}</strong><span className="muted text-xs">Last month completed</span></div><div><strong className="text-2xl block">{production.data?.this_month_completed.length??0}</strong><span className="muted text-xs">This month completed</span></div></div>{production.data?.in_progress.slice(0,5).map(x=><div className="flex justify-between border-t border-[var(--line)] py-3 mt-3" key={x.job_id}><span><strong>{x.job_number}</strong><small className="muted block">{x.current_stage??'Stage pending'} · {x.days_since_started??'—'} days</small></span><span className="text-sm">{money(x.material_consumed)} consumed</span></div>)}</section><section className="panel p-5"><h2>Monthly delivery overview</h2><div className="space-y-3 mt-4">{d.due_by_month.filter(x=>x.count>0).map(x=><div key={x.month} className="flex items-center gap-3"><span className="w-20 text-sm">{x.month}</span><div className="h-2 rounded bg-teal-600" style={{width:`${Math.max(8,Math.min(100,x.count*12))}%`}}/><span className="muted text-sm">{x.count} · {money(x.value)}</span></div>)}</div></section></div><section className="panel p-5 mt-5"><div className="panel-heading"><h2>Recently updated orders</h2><Link className="text-link" to="/jobs">View all <ArrowUpRight size={14}/></Link></div><table className="mt-4"><thead><tr><th>Job</th><th>Client</th><th>Delivery</th><th>PO value</th><th>Status</th></tr></thead><tbody>{recent.filter(matches).map(j=><tr key={j.id}><td><Link className="text-link font-semibold" to={`/jobs/${j.id}`}>{j.job_number}</Link></td><td>{j.customer_name}</td><td>{date(j.delivery_date)}</td><td>{money(j.po_value)}</td><td>{j.status}</td></tr>)}</tbody></table></section></>;
+const colors = ["#df3543", "#e6b151", "#3f9d79", "#8590a4"];
+const labels: Record<string, string> = {
+  all: "All matching jobs",
+  recent: "Recently updated jobs",
+  orders_on_hand: "Orders on hand",
+  active: "Active jobs",
+  hold: "Jobs on hold",
+  completed: "Completed jobs",
+  cancelled: "Cancelled jobs",
+  due_this_month: "Due this month",
+  due_next_month: "Due next month",
+  due_after_next_month: "Due after next month",
+  overdue: "Due before this month",
+  unscheduled: "Delivery not scheduled",
+  not_taken_up: "Not taken up for production",
+  planned: "Planned in production",
+  in_production: "Currently in production",
+  production_finished: "Production finished, awaiting closure",
+  completed_last_month_dispatched: "Completed and dispatched last month",
+  completed_this_month: "Jobs completed this month",
+};
+const filterKeys = [
+  "q",
+  "customer_id",
+  "status",
+  "department",
+  "date_from",
+  "date_to",
+] as const;
+const tooltipStyle = {
+  borderRadius: 12,
+  border: "1px solid var(--line)",
+  background: "var(--surface)",
+  color: "var(--ink)",
+};
+const compact = (value: number) =>
+  Math.abs(value) >= 100000
+    ? `${(value / 100000).toFixed(1)}L`
+    : Math.abs(value) >= 1000
+      ? `${(value / 1000).toFixed(0)}k`
+      : String(value);
+function timestamp(value: string | null) {
+  return value
+    ? new Intl.DateTimeFormat("en-IN", {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone: "Asia/Kolkata",
+      }).format(new Date(value))
+    : "Not recorded";
+}
+
+export default function Dashboard() {
+  const { can } = usePermissions();
+  const [params, setParams] = useSearchParams();
+  const applied = Object.fromEntries(
+    filterKeys.map((key) => [key, params.get(key) ?? ""]),
+  );
+  const filterString = new URLSearchParams(
+    Object.entries(applied).filter(([, value]) => value),
+  ).toString();
+  const [draft, setDraft] = useState(applied);
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(20);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const view =
+    params.get("view") && labels[params.get("view")!]
+      ? params.get("view")!
+      : "recent";
+  const query = useQuery({
+    queryKey: ["management-dashboard", filterString],
+    queryFn: () =>
+      api<ManagementDashboard>(
+        `/dashboards/management${filterString ? "?" + filterString : ""}`,
+      ),
+    staleTime: 30000,
+  });
+  const d = query.data;
+  useEffect(() => {
+    setDraft(
+      Object.fromEntries(
+        filterKeys.map((key) => [
+          key,
+          new URLSearchParams(filterString).get(key) ?? "",
+        ]),
+      ),
+    );
+    setPage(1);
+  }, [filterString]);
+  useEffect(() => {
+    setPage(1);
+    if (params.get("view"))
+      heading.current?.scrollIntoView?.({ block: "start" });
+  }, [view, params]);
+  const href = (selection: string) => {
+    const next = new URLSearchParams(filterString);
+    next.set("view", selection);
+    return `/?${next}#dashboard-records`;
+  };
+  const jobLink = (job: DashboardJob) =>
+    can("jobs") ? (
+      <Link className="text-link font-semibold" to={`/jobs/${job.id}`}>
+        {job.job_number}
+      </Link>
+    ) : (
+      <strong>{job.job_number}</strong>
+    );
+  function metric(
+    label: string,
+    value: string | number,
+    selection: string,
+    note?: string,
+  ) {
+    return (
+      <Link
+        to={href(selection)}
+        className="kpi-card"
+        aria-label={`${label}: ${value}`}
+      >
+        <span className="muted">{label}</span>
+        <strong>{value}</strong>
+        {note && <span className="muted text-sm">{note}</span>}
+      </Link>
+    );
+  }
+  function sectionLink(key: string, section: ManagementSection) {
+    return (
+      <Link key={key} to={href(key)} className="kpi-card">
+        <span className="muted">{labels[key]}</span>
+        <strong>
+          {section.count}
+          <small className="text-sm font-normal"> jobs</small>
+        </strong>
+        <span>{money(section.value)}</span>
+      </Link>
+    );
+  }
+  let rows: DashboardJob[] = [];
+  if (d) {
+    if (view === "all") rows = d.all_jobs;
+    else if (view === "recent") rows = d.recent_jobs;
+    else if (["active", "hold", "completed", "cancelled"].includes(view))
+      rows = d.all_jobs.filter((job) => job.status === view);
+    else
+      rows =
+        (d[view as keyof ManagementDashboard] as ManagementSection)?.jobs ?? [];
+  }
+  const paged = pageOf(rows, page, size);
+  const invalidRange = Boolean(
+    draft.date_from && draft.date_to && draft.date_from > draft.date_to,
+  );
+  const productionColumns = [
+    "in_production",
+    "planned",
+    "not_taken_up",
+    "production_finished",
+  ].includes(view);
+  const performanceColumns = [
+    "completed_last_month_dispatched",
+    "completed_this_month",
+    "completed",
+  ].includes(view);
+  const values = d
+    ? [...d.all_jobs]
+        .sort((a, b) => Number(b.po_value) - Number(a.po_value))
+        .slice(0, 10)
+        .map((job) => ({ name: job.job_number, value: Number(job.po_value) }))
+    : [];
+  return (
+    <>
+      <PageHeader
+        title="Management overview"
+        subtitle="Orders, delivery commitments and production performance"
+      >
+        {can("jobs", "create") && (
+          <Button asChild>
+            <Link to="/jobs/new">
+              <Plus size={16} />
+              New job
+            </Link>
+          </Button>
+        )}
+        <Button
+          variant="outline"
+          disabled={query.isFetching}
+          onClick={() => void query.refetch()}
+        >
+          <RefreshCw size={16} />
+          {query.isFetching ? "Refreshing..." : "Refresh dashboard"}
+        </Button>
+      </PageHeader>
+      <form
+        className="panel section-card mb-5"
+        aria-label="Dashboard filters"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (invalidRange) return;
+          const next = new URLSearchParams(
+            Object.entries(draft).filter(([, value]) => value.trim()),
+          );
+          if (params.get("view")) next.set("view", view);
+          setParams(next);
+          setPage(1);
+        }}
+      >
+        <div className="card-title-row mb-4">
+          <h2>Filter dashboard</h2>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setParams({});
+              setDraft(Object.fromEntries(filterKeys.map((key) => [key, ""])));
+              setPage(1);
+            }}
+          >
+            Clear filters
+          </Button>
+        </div>
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+          <label className="field">
+            <span>Job number</span>
+            <input
+              type="search"
+              maxLength={200}
+              placeholder="Search job number"
+              value={draft.q}
+              onChange={(e) => setDraft({ ...draft, q: e.target.value })}
+            />
+          </label>
+          <label className="field">
+            <span>Client</span>
+            <select
+              value={draft.customer_id}
+              onChange={(e) =>
+                setDraft({ ...draft, customer_id: e.target.value })
+              }
+            >
+              <option value="">All clients</option>
+              {d?.clients.map((client) => (
+                <option key={client.id} value={client.id}>
+                  {client.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Job status</span>
+            <select
+              value={draft.status}
+              onChange={(e) => setDraft({ ...draft, status: e.target.value })}
+            >
+              <option value="">All statuses</option>
+              {["active", "hold", "completed", "cancelled"].map((status) => (
+                <option key={status} value={status}>
+                  {status === "hold"
+                    ? "On hold"
+                    : status[0].toUpperCase() + status.slice(1)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Department</span>
+            <select
+              value={draft.department}
+              onChange={(e) =>
+                setDraft({ ...draft, department: e.target.value })
+              }
+            >
+              <option value="">All departments</option>
+              {["production", "por", "site"].map((department) => (
+                <option key={department} value={department}>
+                  {department === "por"
+                    ? "POR"
+                    : department[0].toUpperCase() + department.slice(1)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Delivery from</span>
+            <input
+              type="date"
+              value={draft.date_from}
+              max={draft.date_to || undefined}
+              onChange={(e) =>
+                setDraft({ ...draft, date_from: e.target.value })
+              }
+            />
+          </label>
+          <label className="field">
+            <span>Delivery to</span>
+            <input
+              type="date"
+              value={draft.date_to}
+              min={draft.date_from || undefined}
+              onChange={(e) => setDraft({ ...draft, date_to: e.target.value })}
+            />
+          </label>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 mt-4">
+          <p className="muted text-sm">
+            Date range filters delivery dates across all figures. Department
+            matches stores issues; consumption shows that department's issues.
+          </p>
+          <Button type="submit" disabled={invalidRange}>
+            Apply filters
+          </Button>
+        </div>
+        {invalidRange && (
+          <p role="alert" className="text-destructive mt-3">
+            Delivery from must be on or before delivery to.
+          </p>
+        )}
+      </form>
+      {query.error ? (
+        <div className="empty-state" role="alert">
+          <h2>Unable to load dashboard</h2>
+          <p>{query.error.message}</p>
+          <Button onClick={() => void query.refetch()}>Retry dashboard</Button>
+        </div>
+      ) : query.isPending || !d ? (
+        <div role="status" aria-label="Loading management dashboard">
+          <div className="skeleton h-24 rounded-xl mb-5" />
+          <div className="skeleton h-64 rounded-xl" />
+        </div>
+      ) : (
+        <div className="space-y-5">
+          <p className="muted text-sm" role="status">
+            Snapshot {timestamp(d.generated_at)} IST. All figures reflect the
+            applied filters.
+          </p>
+          <section aria-label="Order summary">
+            <div className="kpi-grid">
+              {metric(
+                "Orders on hand",
+                d.orders_on_hand.count,
+                "orders_on_hand",
+                money(d.orders_on_hand.value),
+              )}
+              {metric("Total orders", d.total_orders, "all")}
+              {metric("Total PO value", money(d.total_po_value), "all")}
+              {metric("Active jobs", d.active, "active")}
+              {metric("Jobs on hold", d.hold, "hold")}
+              {metric("Completed jobs", d.completed, "completed")}
+            </div>
+            <p className="muted text-sm mt-3">
+              Orders on hand exclude completed, cancelled and dispatched jobs.
+            </p>
+          </section>
+          <section
+            className="panel section-card"
+            aria-label="Delivery overview"
+          >
+            <div className="card-title-row mb-4">
+              <h2>Delivery overview</h2>
+              <span className="soft-label">Pending orders / India time</span>
+            </div>
+            <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+              {sectionLink("due_this_month", d.due_this_month)}
+              {sectionLink("due_next_month", d.due_next_month)}
+              {sectionLink("due_after_next_month", d.due_after_next_month)}
+            </div>
+            <div className="flex flex-wrap gap-5 mt-4">
+              <Link className="text-link" to={href("overdue")}>
+                {d.overdue.count} due before this month /{" "}
+                {money(d.overdue.value)}
+              </Link>
+              <Link className="text-link" to={href("unscheduled")}>
+                {d.unscheduled.count} without a delivery date /{" "}
+                {money(d.unscheduled.value)}
+              </Link>
+              <span className="muted text-sm">
+                {d.delayed} past their delivery date
+              </span>
+            </div>
+          </section>
+          <div className="grid xl:grid-cols-2 gap-5">
+            <section className="chart-card min-w-0">
+              <div className="card-title-row mb-4">
+                <h2>Job status distribution</h2>
+                <span className="muted text-sm">{d.total_orders} jobs</span>
+              </div>
+              {d.total_orders ? (
+                <>
+                  <div className="h-56">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={d.status_distribution}
+                          dataKey="count"
+                          nameKey="status"
+                          innerRadius="60%"
+                          outerRadius="90%"
+                          stroke="none"
+                        >
+                          {d.status_distribution.map((item, i) => (
+                            <Cell key={item.status} fill={colors[i]} />
+                          ))}
+                        </Pie>
+                        <Tooltip contentStyle={tooltipStyle} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="flex flex-wrap gap-4">
+                    {d.status_distribution.map((item, i) => (
+                      <Link
+                        key={item.status}
+                        className="text-link"
+                        to={href(item.status)}
+                      >
+                        <span
+                          className="legend-dot inline-block mr-2"
+                          style={{ background: colors[i] }}
+                        />
+                        {item.status}: {item.count}
+                      </Link>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <EmptyState
+                  title="No matching jobs"
+                  description="Adjust the filters or add jobs to see their status distribution."
+                />
+              )}
+            </section>
+            <section className="chart-card min-w-0">
+              <div className="card-title-row mb-4">
+                <div>
+                  <h2>Monthly delivery overview</h2>
+                  <p className="muted text-sm">
+                    Pending job count / next 12 months
+                  </p>
+                </div>
+              </div>
+              {d.due_by_month.some((month) => month.count > 0) ? (
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={d.due_by_month}>
+                      <CartesianGrid vertical={false} stroke="var(--line)" />
+                      <XAxis
+                        dataKey="month"
+                        tick={{ fontSize: 10, fill: "var(--muted)" }}
+                      />
+                      <YAxis
+                        allowDecimals={false}
+                        width={35}
+                        tick={{ fill: "var(--muted)", fontSize: 11 }}
+                      />
+                      <Tooltip contentStyle={tooltipStyle} />
+                      <Bar
+                        dataKey="count"
+                        name="Pending jobs"
+                        fill={colors[0]}
+                        radius={[6, 6, 0, 0]}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <EmptyState
+                  title="No upcoming deliveries"
+                  description="Scheduled pending jobs within the next 12 months will appear here."
+                />
+              )}
+            </section>
+          </div>
+          <section aria-label="Production overview">
+            <div className="card-title-row mb-4">
+              <h2>Production overview</h2>
+              <span className="muted text-sm">
+                Each pending job appears once
+              </span>
+            </div>
+            <div className="grid lg:grid-cols-3 gap-5">
+              {(["not_taken_up", "planned", "in_production"] as const).map(
+                (key) => (
+                  <section key={key} className="panel section-card min-w-0">
+                    <div className="card-title-row">
+                      <h3>{labels[key]}</h3>
+                      <Link
+                        className="text-link"
+                        to={href(key)}
+                        aria-label={`View ${labels[key]}`}
+                      >
+                        {d[key].count} jobs
+                      </Link>
+                    </div>
+                    <p className="font-semibold mt-3 mb-4">
+                      {money(d[key].value)}
+                    </p>
+                    {d[key].jobs.length ? (
+                      <ul className="space-y-3">
+                        {d[key].jobs.slice(0, 5).map((job) => (
+                          <li
+                            key={job.id}
+                            className="flex flex-wrap justify-between gap-2 text-sm"
+                          >
+                            {jobLink(job)}
+                            <span className="muted break-words">
+                              {job.customer_name}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="muted text-sm">
+                        No matching jobs in this production state.
+                      </p>
+                    )}
+                    {d[key].count > 5 && (
+                      <Link
+                        className="text-link inline-block mt-4"
+                        to={href(key)}
+                      >
+                        View all {d[key].count} jobs
+                      </Link>
+                    )}
+                  </section>
+                ),
+              )}
+            </div>
+            {d.production_finished.count > 0 && (
+              <p className="muted text-sm mt-3">
+                <Link className="text-link" to={href("production_finished")}>
+                  {d.production_finished.count} jobs /{" "}
+                  {money(d.production_finished.value)} have finished production
+                  and await job closure.
+                </Link>
+              </p>
+            )}
+          </section>
+          <section aria-label="Production performance">
+            <h2 className="mb-4">Production performance</h2>
+            <div className="grid md:grid-cols-3 gap-4">
+              {sectionLink(
+                "completed_last_month_dispatched",
+                d.completed_last_month_dispatched,
+              )}
+              {sectionLink("completed_this_month", d.completed_this_month)}
+              {sectionLink("in_production", d.in_production)}
+            </div>
+            <p className="muted text-sm mt-3">
+              Completion months use recorded status transitions. Last month's
+              output requires both completion and dispatch in that month.{" "}
+              {d.completion_date_unknown > 0
+                ? `${d.completion_date_unknown} completed jobs have no recorded completion date and are excluded from monthly performance.`
+                : ""}
+            </p>
+          </section>
+          <section className="chart-card min-w-0">
+            <div className="card-title-row mb-4">
+              <div>
+                <h2>Job-wise order values</h2>
+                <p className="muted text-sm">
+                  10 largest matching orders / INR
+                </p>
+              </div>
+              <Link className="text-link" to={href("all")}>
+                View all jobs
+              </Link>
+            </div>
+            {values.length ? (
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={values}>
+                    <CartesianGrid vertical={false} stroke="var(--line)" />
+                    <XAxis
+                      dataKey="name"
+                      tick={{ fontSize: 10, fill: "var(--muted)" }}
+                    />
+                    <YAxis
+                      width={55}
+                      tickFormatter={compact}
+                      tick={{ fontSize: 11, fill: "var(--muted)" }}
+                    />
+                    <Tooltip
+                      contentStyle={tooltipStyle}
+                      formatter={(value) => money(String(value))}
+                    />
+                    <Bar
+                      dataKey="value"
+                      name="PO value"
+                      fill={colors[0]}
+                      radius={[6, 6, 0, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <EmptyState
+                title="No order values to display"
+                description="Matching jobs will appear here with their purchase order values."
+              />
+            )}
+          </section>
+          <section
+            className="panel section-card"
+            aria-label="Dashboard job records"
+            id="dashboard-records"
+          >
+            <div className="card-title-row mb-4">
+              <div>
+                <h2 ref={heading} className="scroll-mt-24">
+                  {labels[view]}
+                </h2>
+                <p className="muted text-sm">
+                  {view === "recent"
+                    ? "10 most recently updated matching jobs"
+                    : "Matching records behind the selected dashboard figure"}
+                </p>
+              </div>
+              <label className="field">
+                <span className="sr-only">Dashboard list</span>
+                <select
+                  aria-label="Dashboard list"
+                  value={view}
+                  onChange={(e) => {
+                    const next = new URLSearchParams(filterString);
+                    next.set("view", e.target.value);
+                    setParams(next);
+                  }}
+                >
+                  {Object.entries(labels).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <TableScroll label="Dashboard jobs">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Job number</th>
+                    <th scope="col">Client</th>
+                    <th scope="col">PO value</th>
+                    <th scope="col">Delivery date</th>
+                    <th scope="col">Job status</th>
+                    {productionColumns && (
+                      <>
+                        <th scope="col">Current stages</th>
+                        <th scope="col">Production progress</th>
+                        <th scope="col">Material issued</th>
+                        <th scope="col">Days since start</th>
+                      </>
+                    )}
+                    {performanceColumns && (
+                      <>
+                        <th scope="col">Completed at (IST)</th>
+                        <th scope="col">Dispatched at (IST)</th>
+                      </>
+                    )}
+                    {view === "recent" && <th scope="col">Updated at (IST)</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {paged.rows.map((job) => (
+                    <tr key={job.id}>
+                      <td>{jobLink(job)}</td>
+                      <td>{job.customer_name}</td>
+                      <td>{money(job.po_value)}</td>
+                      <td>{date(job.delivery_date)}</td>
+                      <td>
+                        <StatusBadge status={job.status} />
+                      </td>
+                      {productionColumns && (
+                        <>
+                          <td>
+                            {job.current_stages.join(", ") ||
+                              "No stage in progress"}
+                          </td>
+                          <td>
+                            {job.stages_total ? (
+                              <>
+                                <progress
+                                  aria-label={`${job.job_number} production progress`}
+                                  value={job.progress_percent}
+                                  max={100}
+                                  className="w-28 accent-red-600"
+                                />
+                                <span className="block text-sm">
+                                  {job.stages_done}/{job.stages_total} stages /{" "}
+                                  {job.progress_percent}%
+                                </span>
+                              </>
+                            ) : (
+                              "No stages recorded"
+                            )}
+                          </td>
+                          <td>
+                            {job.material_consumption.length
+                              ? job.material_consumption.map((item) => (
+                                  <span className="block" key={item.unit}>
+                                    {item.quantity} {item.unit}
+                                  </span>
+                                ))
+                              : "No issues recorded"}
+                          </td>
+                          <td>{job.days_since_started ?? "Not started"}</td>
+                        </>
+                      )}
+                      {performanceColumns && (
+                        <>
+                          <td>{timestamp(job.completed_at)}</td>
+                          <td>{timestamp(job.dispatched_at)}</td>
+                        </>
+                      )}
+                      {view === "recent" && (
+                        <td>{timestamp(job.updated_at)}</td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
+            {!rows.length && (
+              <EmptyState
+                title="No matching jobs in this list"
+                description="Choose another dashboard list or adjust the filters."
+              />
+            )}
+            <Pagination
+              label="Dashboard jobs"
+              total={rows.length}
+              page={page}
+              size={size}
+              onPage={setPage}
+              onSize={(value) => {
+                setSize(value);
+                setPage(1);
+              }}
+            />
+          </section>
+        </div>
+      )}
+    </>
+  );
 }

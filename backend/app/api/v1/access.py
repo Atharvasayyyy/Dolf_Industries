@@ -14,7 +14,7 @@ from app.utils.pagination import Params
 router = APIRouter()
 
 
-@router.get("/auth/me", response_model=s.Me, dependencies=[Depends(permit("users", "view"))], tags=["auth"])
+@router.get("/auth/me", response_model=s.Me, tags=["auth"])
 def me(db: DB, user: User) -> s.Me:
     return svc.me(db, user)
 

@@ -13,13 +13,22 @@ export interface JobDetail extends Job { tags: Tag[]; invoices: Invoice[] }
 export interface Audit extends RecordRow { table_name: string; record_id: string; job_id: string | null; actor_id: string | null; action: string; before_data: Record<string, unknown> | null; after_data: Record<string, unknown> | null }
 export interface Page<T> { items: T[]; total: number; page: number; page_size: number }
 export interface Overview { total: number; active: number; hold: number; delayed: number; completed: number; active_order_value: string; due_this_month: number; due_next_month: number; due_after_next_month: number; not_taken_up: number; planned: number; in_production: number; recent_jobs: Job[] }
-export interface Attachment extends RecordRow { entity_type: string; entity_id: string; job_id: string | null; file_name: string; storage_path: string; content_type: string; size_bytes: number; uploaded_by: string | null }
+export interface Attachment extends RecordRow { entity_type:string;entity_id:string;job_id:string|null;file_name:string;content_type:string;size_bytes:number;uploaded_by:string|null;uploaded_by_name:string|null;upload_status:string;uploaded_at:string|null;archived_at:string|null;archive_reason:string|null }
 export interface AccountJob { id:string; job_number:string; customer_name:string; po_number:string|null; po_value:string; payment_terms:string|null; invoiced_total:string; invoice_count:number; balance_not_invoiced:string; status:JobStatus; delivery_date:string|null }
-export interface AccountInvoice { id:string; invoice_number:string; invoice_date:string; amount:string; job_number:string; customer_name:string; job_id:string }
+export interface AccountInvoice { id:string; invoice_number:string; invoice_date:string; amount:string; job_number:string; customer_name:string; job_id:string; notes:string|null }
 export interface AccountsSummary { total_po_value:string; total_invoiced:string; total_not_invoiced:string }
-export interface ManagementSection { count:number; value:string; jobs:AccountJob[] }
-export interface ManagementDashboard { total_orders:number; completed:number; cancelled:number; orders_on_hand:ManagementSection; due_this_month:ManagementSection; due_next_month:ManagementSection; due_after_next_month:ManagementSection; not_taken_up:ManagementSection; planned:ManagementSection; in_production:ManagementSection; active:number; hold:number; delayed:number; due_by_month:{month:string;count:number;value:string}[]; production_status:{status:string;count:number}[]; order_value_trend:{month:string;count:number;value:string}[] }
-export interface ProductionDashboard { not_taken_up:AccountJob[]; in_progress:{job_id:string;job_number:string;current_stage:string|null;material_consumed:string;days_since_started:number|null}[]; completed:AccountJob[]; last_month_completed_dispatched:AccountJob[]; this_month_completed:AccountJob[]; stage_distribution:{stage:string;count:number}[] }
+export interface DashboardJob extends AccountJob { customer_id:string; updated_at:string; dispatched_at:string|null; completed_at:string|null; production_state:string; current_stages:string[]; material_consumption:{unit:string;quantity:string}[]; days_since_started:number|null; stages_done:number; stages_total:number; progress_percent:number }
+export interface ManagementSection { count:number; value:string; jobs:DashboardJob[] }
+export interface ManagementDashboard {
+  total_orders:number; total_po_value:string; completed:number; cancelled:number; active:number; hold:number; delayed:number;
+  orders_on_hand:ManagementSection; due_this_month:ManagementSection; due_next_month:ManagementSection; due_after_next_month:ManagementSection;
+  overdue:ManagementSection; unscheduled:ManagementSection; not_taken_up:ManagementSection; planned:ManagementSection; in_production:ManagementSection; production_finished:ManagementSection;
+  completed_last_month_dispatched:ManagementSection; completed_this_month:ManagementSection; completion_date_unknown:number;
+  all_jobs:DashboardJob[]; recent_jobs:DashboardJob[]; status_distribution:{status:string;count:number;value:string}[];
+  due_by_month:{month:string;count:number;value:string}[]; production_status:{status:string;count:number;value:string}[]; order_value_trend:{month:string;count:number;value:string}[];
+  clients:{id:string;name:string}[]; departments:string[]; as_of:string; generated_at:string;
+}
+export interface ProductionDashboard { not_taken_up:AccountJob[]; in_progress:{job_id:string;job_number:string;current_stage:string|null;material_consumed:string|null;material_consumption:{unit:string;quantity:string}[];days_since_started:number|null}[]; completed:AccountJob[]; last_month_completed_dispatched:AccountJob[]; this_month_completed:AccountJob[]; stage_distribution:{stage:string;count:number}[] }
 export interface Notification { id:string; kind:string; title:string; message:string; href:string; created_at:string; job_number:string|null; customer_name:string|null; delivery_date:string|null; read:boolean }
 export interface Supplier extends RecordRow { name:string; contact_person:string|null; phone:string|null; email:string|null; address:string|null; is_active:boolean }
 export interface Material extends RecordRow { name:string; specification:string; make:string; unit_of_measure:string; default_rate:string }

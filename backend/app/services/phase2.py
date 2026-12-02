@@ -127,6 +127,3 @@ def clearance(db:Session,tag_id:UUID,actor:UUID):
     if not db.scalar(select(QualityInspection.id).where(QualityInspection.job_tag_id==tag_id,QualityInspection.inspection_type=='final',QualityInspection.result=='passed')):raise AppError(409,'FINAL_INSPECTION_REQUIRED','A passed final inspection is required')
     row=db.scalar(select(FinalClearance).where(FinalClearance.job_tag_id==tag_id)) or FinalClearance(job_tag_id=tag_id)
     row.cleared=True;row.cleared_by=actor;row.cleared_at=datetime.now(timezone.utc);db.add(row);db.flush();return row
-ALLOWED_TYPES={'application/pdf','image/png','image/jpeg','image/webp','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}
-def validate_attachment(data:s.AttachmentRequest):
-    if data.content_type not in ALLOWED_TYPES:raise AppError(422,'UNSUPPORTED_FILE','Unsupported file type')

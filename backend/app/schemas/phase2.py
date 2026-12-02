@@ -32,9 +32,6 @@ class DailyUpdateOut(DailyUpdateIn): id:UUID; job_tag_id:UUID; created_at:dateti
 class InspectionIn(S): inspection_type:Literal['nozzle_orientation','in_process','final']; call_raised_date:date; call_done_date:date|None=None; result:Literal['pending','passed','failed']='pending'; remarks:str|None=None; inspected_by:str|None=None
 class InspectionOut(InspectionIn): id:UUID; job_tag_id:UUID; created_at:datetime; updated_at:datetime
 class ClearanceOut(S): id:UUID; job_tag_id:UUID; cleared:bool; cleared_by:UUID|None; cleared_at:datetime|None; created_at:datetime; updated_at:datetime
-class AttachmentOut(S): id:UUID; entity_type:str; entity_id:UUID; job_id:UUID|None; file_name:str; storage_path:str; content_type:str; size_bytes:int; uploaded_by:UUID|None; created_at:datetime; updated_at:datetime
-class AttachmentRequest(S): entity_type:str; entity_id:UUID; job_id:UUID|None=None; file_name:str; content_type:str; size_bytes:int=Field(gt=0,le=20971520)
-class SignedUpload(S): attachment:AttachmentOut; signed_url:str
 class ProductionRollup(S): job_id:UUID; status:str; current_stage:str|None; material_consumed:Decimal; days_since_started:int|None
 class StageTemplateIn(S): name:str=Field(min_length=1); sequence:int=Field(ge=1); is_active:bool=True
 class StageTemplateOut(StageTemplateIn): id:UUID; created_at:datetime; updated_at:datetime

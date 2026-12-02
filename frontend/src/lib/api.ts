@@ -16,7 +16,7 @@ export function parseError(status: number, body: unknown): ApiError {
   }
   return new ApiError(status, 'REQUEST_FAILED', `Request failed (${status})`);
 }
-export async function api<T>(path: string, options: RequestInit = {}, retry = true): Promise<T> {
+export async function apiResponse(path: string, options: RequestInit = {}, retry = true): Promise<Response> {
   const session = await supabase?.auth.getSession();
   let response: Response;
   try {
@@ -27,14 +27,17 @@ export async function api<T>(path: string, options: RequestInit = {}, retry = tr
   }
   if (response.status === 401 && retry && supabase) {
     const { error } = await supabase.auth.refreshSession();
-    if (!error) return api<T>(path, options, false);
+    if (!error) return apiResponse(path, options, false);
   }
   if (!response.ok) {
     const error = parseError(response.status, await response.json().catch(() => null));
     toast.error(error.message);
     throw error;
   }
-  return response.json() as Promise<T>;
+  return response;
+}
+export async function api<T>(path: string, options: RequestInit = {}, retry = true): Promise<T> {
+  return (await apiResponse(path, options, retry)).json() as Promise<T>;
 }
 export const send = <T,>(path: string, method: string, body?: unknown) => api<T>(path, { method, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
 export async function allRows<T>(path: string): Promise<T[]> {
