@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models.entities import AuditLog, Customer, Invoice, Job, JobTag
+from app.models.entities import Customer, Invoice, Job, JobTag
 from app.models.phase2 import (
     Material,
     ProductionPlan,
@@ -54,21 +54,6 @@ def management_snapshot(
     first, next_month = month_range(today)
     _, after_next = month_range(today, 1)
     previous, _ = month_range(today, -1)
-    # The latest transition into completed is authoritative. Generic UPDATE audit rows
-    # must not move the completion month when a completed job is subsequently edited.
-    completion = (
-        select(
-            AuditLog.record_id.label("job_id"), func.max(AuditLog.created_at).label("completed_at")
-        )
-        .where(
-            AuditLog.table_name == "jobs",
-            AuditLog.action.in_(["STATUS_CHANGED", "UPDATE"]),
-            AuditLog.after_data["status"].astext == "completed",
-            func.coalesce(AuditLog.before_data["status"].astext, "") != "completed",
-        )
-        .group_by(AuditLog.record_id)
-        .subquery()
-    )
     invoices = (
         select(
             Invoice.job_id, func.sum(Invoice.amount).label("amount"), func.count().label("count")
@@ -83,11 +68,10 @@ def management_snapshot(
             Customer,
             func.coalesce(invoices.c.amount, 0),
             func.coalesce(invoices.c.count, 0),
-            completion.c.completed_at,
+            Job.completed_at,
         )
         .join(Customer, Customer.id == Job.customer_id)
         .outerjoin(invoices, invoices.c.job_id == Job.id)
-        .outerjoin(completion, completion.c.job_id == Job.id)
     )
     if filters.q:
         stmt = stmt.where(Job.job_number.ilike(f"%{filters.q.strip()}%"))
@@ -277,7 +261,7 @@ def management_snapshot(
             for status in ("active", "hold", "completed", "cancelled")
         ],
         due_by_month=monthly,
-        order_value_trend=monthly,
+        order_value_by_due_month=monthly,
         production_status=[
             {"status": state, "count": len(group), "value": section(group).value}
             for state, group in production_rows.items()

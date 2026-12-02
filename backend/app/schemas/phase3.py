@@ -22,7 +22,7 @@ class ManagementDashboard(S):
     overdue:ManagementSection; unscheduled:ManagementSection; not_taken_up:ManagementSection; planned:ManagementSection; in_production:ManagementSection; production_finished:ManagementSection
     completed_last_month_dispatched:ManagementSection; completed_this_month:ManagementSection; completion_date_unknown:int
     all_jobs:list[DashboardJob]; recent_jobs:list[DashboardJob]; status_distribution:list[dict]
-    due_by_month:list[dict]; production_status:list[dict]; order_value_trend:list[dict]
+    due_by_month:list[dict]; production_status:list[dict]; order_value_by_due_month:list[dict]
     clients:list[dict]; departments:list[str]; as_of:date; generated_at:datetime
 class ProductionDashboard(S): not_taken_up:list[AccountJob]; in_progress:list[dict]; completed:list[AccountJob]; last_month_completed_dispatched:list[AccountJob]; this_month_completed:list[AccountJob]; stage_distribution:list[dict]
 class Notification(S): id:str; kind:str; title:str; message:str; href:str; created_at:datetime; job_number:str|None=None; customer_name:str|None=None; delivery_date:date|None=None; read:bool=False

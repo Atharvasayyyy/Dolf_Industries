@@ -87,7 +87,7 @@ function snapshot(): ManagementDashboard {
     ],
     due_by_month: [{ month: "2027-01", count: 24, value: "24002.40" }],
     production_status: [],
-    order_value_trend: [],
+    order_value_by_due_month: [],
     clients: [{ id: "client-1", name: "Client A" }],
     departments: ["production", "por", "site"],
     as_of: "2026-12-02",

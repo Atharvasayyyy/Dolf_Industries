@@ -24,6 +24,18 @@ pytestmark = pytest.mark.integration
 TODAY = date(2026, 12, 2)
 
 
+def test_admin_overview_uses_management_definitions(db,factory):
+    from app.services.admin import overview
+    result = overview(db)
+    management = management_snapshot(db)
+    assert result.total == management.total_orders
+    assert result.active_order_value == management.orders_on_hand.value
+    for name in ('active','hold','completed','delayed'):
+        assert getattr(result,name) == getattr(management,name)
+    for name in ('due_this_month','due_next_month','due_after_next_month','not_taken_up','planned','in_production'):
+        assert getattr(result,name) == getattr(management,name).count
+
+
 def utc(value):
     return datetime.fromisoformat(value).replace(tzinfo=timezone.utc)
 
@@ -76,6 +88,9 @@ def factory(db, monkeypatch):
         ("notdispatched", "2026-11-15T10:00:00"),
         ("reopened", "2026-11-15T10:00:00"),
     ]:
+        # CR2A-10: fixtures now populate the persisted completion column;
+        # audit records remain to prove they do not drive live dashboard totals.
+        jobs[key].completed_at = utc(when) if jobs[key].status == 'completed' else None
         db.add(
             AuditLog(
                 table_name="jobs",
@@ -317,7 +332,7 @@ def test_every_management_total_matches_database_and_no_n_plus_one(db, factory):
         ]
         assert item["count"] == len(expected)
         assert item["value"] == sum((job.po_value for job in expected), Decimal(0))
-    assert snapshot.order_value_trend == snapshot.due_by_month
+    assert snapshot.order_value_by_due_month == snapshot.due_by_month
     running = snapshot.in_production.jobs[0]
     assert (
         running.invoiced_total

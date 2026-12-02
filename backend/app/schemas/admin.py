@@ -144,6 +144,7 @@ class JobCreate(JobIn):
 class JobOut(JobIn, RecordOut):
     status: Status
     dispatched_at: datetime | None
+    completed_at: datetime | None
     delayed: bool
     customer_name: str
 

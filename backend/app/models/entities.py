@@ -73,6 +73,7 @@ class Job(Record):
     ld_terms: Mapped[str | None] = mapped_column(Text)
     status: Mapped[Literal["active", "hold", "completed", "cancelled"]] = mapped_column(Text, default="active")
     dispatched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     notes: Mapped[str | None] = mapped_column(Text)
 
 

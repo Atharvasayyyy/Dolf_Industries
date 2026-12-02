@@ -1,6 +1,5 @@
 from collections.abc import Callable
 from datetime import UTC, datetime
-from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -22,11 +21,10 @@ from app.models.entities import (
     Role,
     RolePermission,
 )
-from app.models.phase2 import ProductionPlan
 from app.repositories import admin as repo
 from app.schemas import admin as s
 from app.services import rbac
-from app.utils.filtering import month_range, today_india
+from app.utils.filtering import today_india
 
 
 def audit(
@@ -356,6 +354,7 @@ def job_out(db: Session, job: Job) -> s.JobOut:
         updated_at=job.updated_at,
         status=job.status,
         dispatched_at=job.dispatched_at,
+        completed_at=job.completed_at,
         delayed=is_delayed(job),
         customer_name=customer.name if customer else "",
     )
@@ -416,6 +415,7 @@ def change_status(db: Session, uid: UUID, data: s.StatusIn, actor: UUID) -> Job:
         )
     old = job.status
     job.status = data.status
+    job.completed_at = datetime.now(UTC) if data.status == 'completed' else None
     db.flush()
     audit(
         db,
@@ -495,69 +495,14 @@ def delete_invoice(db: Session, job_id: UUID, uid: UUID) -> None:
 
 
 def overview(db: Session) -> s.Overview:
-    counts: dict[str, int] = {
-        status: count
-        for status, count in db.execute(select(Job.status, func.count()).group_by(Job.status))
-    }
-    delayed = db.scalar(select(func.count()).select_from(Job).where(repo.delayed_clause())) or 0
-    amount = db.scalar(
-        select(func.coalesce(func.sum(Job.po_value), 0)).where(Job.status.in_(["active", "hold"]))
-    )
-    recent = db.scalars(select(Job).order_by(Job.created_at.desc()).limit(10)).all()
-    today = today_india()
-    this_start = month_range(today, 0)[0]
-    next_start = month_range(today, 1)[0]
-    next_end = month_range(today, 2)[0]
-    due_this = (
-        db.scalar(
-            select(func.count())
-            .select_from(Job)
-            .where(Job.delivery_date >= this_start, Job.delivery_date < next_start)
-        )
-        or 0
-    )
-    due_next = (
-        db.scalar(
-            select(func.count())
-            .select_from(Job)
-            .where(Job.delivery_date >= next_start, Job.delivery_date < next_end)
-        )
-        or 0
-    )
-    due_later = (
-        db.scalar(select(func.count()).select_from(Job).where(Job.delivery_date >= next_end)) or 0
-    )
-    planned = (
-        db.scalar(
-            select(func.count(func.distinct(ProductionPlan.job_tag_id))).where(
-                ProductionPlan.planned_start_date.is_not(None),
-                ProductionPlan.actual_start_date.is_(None),
-            )
-        )
-        or 0
-    )
-    in_production = (
-        db.scalar(
-            select(func.count(func.distinct(ProductionPlan.job_tag_id))).where(
-                ProductionPlan.actual_start_date.is_not(None),
-                ProductionPlan.status.not_in(["completed", "cancelled"]),
-            )
-        )
-        or 0
-    )
-    not_taken = max(counts.get("active", 0) - planned - in_production, 0)
+    from app.services.management import management_snapshot
+    snapshot = management_snapshot(db)
+    recent = db.scalars(select(Job).order_by(Job.updated_at.desc(),Job.id).limit(10)).all()
     return s.Overview(
-        total=sum(counts.values()),
-        active=counts.get("active", 0),
-        hold=counts.get("hold", 0),
-        delayed=delayed,
-        completed=counts.get("completed", 0),
-        active_order_value=amount or Decimal(0),
-        due_this_month=due_this,
-        due_next_month=due_next,
-        due_after_next_month=due_later,
-        not_taken_up=not_taken,
-        planned=planned,
-        in_production=in_production,
-        recent_jobs=[job_out(db, job) for job in recent],
-    )
+        total=snapshot.total_orders,active=snapshot.active,hold=snapshot.hold,
+        delayed=snapshot.delayed,completed=snapshot.completed,
+        active_order_value=snapshot.orders_on_hand.value,
+        due_this_month=snapshot.due_this_month.count,due_next_month=snapshot.due_next_month.count,
+        due_after_next_month=snapshot.due_after_next_month.count,
+        not_taken_up=snapshot.not_taken_up.count,planned=snapshot.planned.count,
+        in_production=snapshot.in_production.count,recent_jobs=[job_out(db,job) for job in recent])

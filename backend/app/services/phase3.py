@@ -71,7 +71,7 @@ def notifications(db:Session):
     for job,customer in db.execute(select(Job,Customer).join(Customer,Customer.id==Job.customer_id).where(Job.status.not_in(['completed','cancelled']))):
         common={'job_number':job.job_number,'customer_name':customer.name,'delivery_date':job.delivery_date}
         if is_delayed(job):items.append(s.Notification(id=str(job.id)+'-delay',kind='delayed',title='Delayed job',message=f'{job.job_number} is delayed',href=f'/jobs/{job.id}',created_at=job.updated_at,**common))
-        if job.delivery_date and 0<=(job.delivery_date-today).days<=7:items.append(s.Notification(id=str(job.id)+'-due',kind='due',title='Job due soon',message=f'{job.job_number} is due within 7 days',href=f'/jobs/{job.id}',created_at=job.updated_at,**common))
+        if job.dispatched_at is None and job.delivery_date and 0<=(job.delivery_date-today).days<=7:items.append(s.Notification(id=str(job.id)+'-due',kind='due',title='Job due soon',message=f'{job.job_number} is due within 7 days',href=f'/jobs/{job.id}',created_at=job.updated_at,**common))
     for material_id,balance,last_movement in db.execute(balances_query()):
         if balance<=0:items.append(s.Notification(id=str(material_id)+'-stock',kind='stock',title='Stock depleted',message='A material has reached zero stock',href='/stores',created_at=last_movement))
     return sorted(items,key=lambda item:({'delayed':0,'due':1}.get(item.kind,2),item.delivery_date or date.max,item.job_number or '',item.id))

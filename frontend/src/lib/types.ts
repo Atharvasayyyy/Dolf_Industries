@@ -25,7 +25,7 @@ export interface ManagementDashboard {
   overdue:ManagementSection; unscheduled:ManagementSection; not_taken_up:ManagementSection; planned:ManagementSection; in_production:ManagementSection; production_finished:ManagementSection;
   completed_last_month_dispatched:ManagementSection; completed_this_month:ManagementSection; completion_date_unknown:number;
   all_jobs:DashboardJob[]; recent_jobs:DashboardJob[]; status_distribution:{status:string;count:number;value:string}[];
-  due_by_month:{month:string;count:number;value:string}[]; production_status:{status:string;count:number;value:string}[]; order_value_trend:{month:string;count:number;value:string}[];
+  due_by_month:{month:string;count:number;value:string}[]; production_status:{status:string;count:number;value:string}[]; order_value_by_due_month:{month:string;count:number;value:string}[];
   clients:{id:string;name:string}[]; departments:string[]; as_of:string; generated_at:string;
 }
 export interface ProductionDashboard { not_taken_up:AccountJob[]; in_progress:{job_id:string;job_number:string;current_stage:string|null;material_consumed:string|null;material_consumption:{unit:string;quantity:string}[];days_since_started:number|null}[]; completed:AccountJob[]; last_month_completed_dispatched:AccountJob[]; this_month_completed:AccountJob[]; stage_distribution:{stage:string;count:number}[] }
