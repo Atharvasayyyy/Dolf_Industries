@@ -2,7 +2,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, Text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, Text, false
 from sqlalchemy.orm import Mapped, mapped_column
 from app.models.entities import Record
 
@@ -11,7 +11,7 @@ class Supplier(Record):
 class Material(Record):
     __tablename__='materials'; name: Mapped[str]=mapped_column(Text); specification: Mapped[str]=mapped_column(Text); make: Mapped[str]=mapped_column(Text); unit_of_measure: Mapped[str]=mapped_column(Text); default_rate: Mapped[Decimal]=mapped_column(Numeric(14,2), default=Decimal(0))
 class PurchaseOrder(Record):
-    __tablename__='purchase_orders'; po_number: Mapped[str]=mapped_column(Text); po_date: Mapped[date]=mapped_column(Date); supplier_id: Mapped[UUID]=mapped_column(ForeignKey('suppliers.id')); job_id: Mapped[UUID|None]=mapped_column(ForeignKey('jobs.id')); delivery_date: Mapped[date|None]=mapped_column(Date); delivery_terms: Mapped[str|None]=mapped_column(Text); payment_terms: Mapped[str|None]=mapped_column(Text); insurance_scope: Mapped[str|None]=mapped_column(Text); test_certificate_required: Mapped[bool]=mapped_column(Boolean); status: Mapped[str]=mapped_column(Text); notes: Mapped[str|None]=mapped_column(Text)
+    __tablename__='purchase_orders'; po_number: Mapped[str]=mapped_column(Text); po_date: Mapped[date]=mapped_column(Date); supplier_id: Mapped[UUID]=mapped_column(ForeignKey('suppliers.id')); job_id: Mapped[UUID|None]=mapped_column(ForeignKey('jobs.id')); delivery_date: Mapped[date|None]=mapped_column(Date); delivery_terms: Mapped[str|None]=mapped_column(Text); payment_terms: Mapped[str|None]=mapped_column(Text); insurance_scope: Mapped[str|None]=mapped_column(Text); test_certificate_required: Mapped[bool]=mapped_column(Boolean, default=False, server_default=false()); status: Mapped[str]=mapped_column(Text); notes: Mapped[str|None]=mapped_column(Text)
 class PurchaseOrderItem(Record):
     __tablename__='purchase_order_items'; purchase_order_id: Mapped[UUID]=mapped_column(ForeignKey('purchase_orders.id')); material_id: Mapped[UUID|None]=mapped_column(ForeignKey('materials.id')); item_description: Mapped[str|None]=mapped_column(Text); quantity: Mapped[Decimal]=mapped_column(Numeric(12,3)); item_rate: Mapped[Decimal]=mapped_column(Numeric(14,2))
 class StockTransaction(Record):
