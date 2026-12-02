@@ -1,3 +1,4 @@
+import { usePermissions } from "../../hooks/usePermissions";
 import { AttachmentPanel } from "../../components/attachment-panel";
 import { EmptyState } from "../../components/empty-state";
 import { TableScroll } from "../../components/table-scroll";
@@ -9,7 +10,6 @@ import type {
   Clearance,
   Inspection,
   Job,
-  JobDetail,
   Tag,
 } from "../../lib/types";
 import { date } from "../../lib/format";
@@ -18,8 +18,8 @@ import { Button } from "../../components/ui/button";
 import { WorkspaceSummary } from "../../components/workspace-summary";
 
 type QualityRow = {
-  job: Job;
-  tag: Tag;
+  job: Pick<Job,"id"|"job_number"|"customer_name">;
+  tag: Pick<Tag,"id"|"tag_number">;
   inspections: Inspection[];
   clearance: Clearance | null;
 };
@@ -33,6 +33,7 @@ const blank = {
 };
 
 export default function QualityPage() {
+  const { can } = usePermissions();
   const [selected, setSelected] = useState<QualityRow | null>(null);
   const [documentInspection, setDocumentInspection] = useState("");
   const [form, setForm] = useState(blank);
@@ -40,23 +41,7 @@ export default function QualityPage() {
   const qc = useQueryClient();
   const rows = useQuery({
     queryKey: ["quality-dashboard"],
-    queryFn: async () => {
-      const page = await api<{ items: Job[] }>("/jobs?page_size=100");
-      const result: QualityRow[] = [];
-      for (const job of page.items) {
-        const detail = await api<JobDetail>(`/jobs/${job.id}`);
-        for (const tag of detail.tags) {
-          const inspections = await api<Inspection[]>(
-            `/quality/tags/${tag.id}/inspections`,
-          );
-          const clearance = await api<Clearance | null>(
-            `/quality/tags/${tag.id}/clearance`,
-          );
-          result.push({ job, tag, inspections, clearance });
-        }
-      }
-      return result;
-    },
+    queryFn: () => api<QualityRow[]>("/quality/jobs"),
   });
   const data = rows.data ?? [];
   const pending = data.filter(
@@ -283,7 +268,7 @@ export default function QualityPage() {
                     </tbody>
                   </table>
                 </TableScroll>
-                {inspections.length > 0 && (
+                {can("attachments") && inspections.length > 0 && (
                   <>
                     <label className="field mt-4">
                       <span>Inspection document record</span>
@@ -313,7 +298,7 @@ export default function QualityPage() {
                   </>
                 )}
               </section>
-              <section className="panel section-card mt-5">
+              {can("quality","create") && <section className="panel section-card mt-5">
                 <h3 className="flex items-center gap-2">
                   <Plus size={16} />
                   Add inspection
@@ -390,7 +375,7 @@ export default function QualityPage() {
                 <Button className="mt-3" onClick={() => void saveInspection()}>
                   Save inspection
                 </Button>
-              </section>
+              </section>}
               <section className="panel section-card mt-5">
                 <h3 className="flex items-center gap-2">
                   <ShieldCheck size={16} />
@@ -407,7 +392,7 @@ export default function QualityPage() {
                 ) : (
                   <Button
                     className="mt-3"
-                    disabled={!finalPassed}
+                    disabled={!finalPassed || !can("quality","approve")} title={!can("quality","approve") ? "Quality approval permission required" : undefined}
                     onClick={() => void approve()}
                   >
                     Approve final clearance

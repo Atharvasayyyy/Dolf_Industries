@@ -53,7 +53,8 @@ const emptyOut = {
 export default function StoresPage() {
   const { can } = usePermissions();
   const [documentTx, setDocumentTx] = useState<StockTransaction | null>(null);
-  const [tab, setTab] = useState<Tab>("overview");
+  const [selectedTab, setTab] = useState<Tab>("overview");
+  const tab = ["inward","outward"].includes(selectedTab) && !can("stores","create") ? "overview" : selectedTab;
   const [search, setSearch] = useState("");
   const [inward, setInward] = useState(emptyIn);
   const [outward, setOutward] = useState(emptyOut);
@@ -72,11 +73,11 @@ export default function StoresPage() {
   });
   const jobs = useQuery({
     queryKey: ["stores-jobs"],
-    queryFn: () => api<{ items: Job[] }>("/jobs?page_size=100"),
+    queryFn: () => api<{ items: Job[] }>("/jobs?page_size=100"), enabled: can("jobs"),
   });
   const pos = useQuery({
     queryKey: ["stores-pos"],
-    queryFn: () => api<PurchaseOrder[]>("/purchase-orders"),
+    queryFn: () => api<PurchaseOrder[]>("/purchase-orders"), enabled: can("procurement"),
   });
   const stock = useQuery({
     queryKey: ["stores-stock"],
@@ -92,7 +93,7 @@ export default function StoresPage() {
     [materials.data],
   );
   const jobMap = useMemo(
-    () => new Map((jobs.data?.items ?? []).map((x) => [x.id, x])),
+    () => new Map((can("jobs") ? jobs.data?.items ?? [] : []).map((x) => [x.id, x])),
     [jobs.data],
   );
   const filteredTx = useMemo(
@@ -215,7 +216,7 @@ export default function StoresPage() {
         title="Stores"
         subtitle="Transaction-based inventory with job-level traceability"
       >
-        <div className="flex gap-2">
+        {can("stores","create") && <div className="flex gap-2">
           <Button variant="outline" onClick={() => setTab("inward")}>
             <ArrowDownToLine size={16} />
             Material inward
@@ -224,18 +225,18 @@ export default function StoresPage() {
             <ArrowUpFromLine size={16} />
             Material issue
           </Button>
-        </div>
+        </div>}
       </PageHeader>
       <Tabs
         value={tab}
-        onChange={setTab}
+        onChange={value => setTab(value as Tab)}
         items={[
           { value: "overview", label: "Overview" },
           { value: "inward", label: "Inward" },
           { value: "outward", label: "Outward" },
           { value: "ledger", label: "Ledger" },
           { value: "job", label: "Job tracking" },
-        ]}
+        ].filter(item => !["inward","outward"].includes(item.value) || can("stores","create"))}
         label="Stores sections"
       />
       {message && (
@@ -322,6 +323,7 @@ export default function StoresPage() {
             <label className="field">
               <span>Material *</span>
               <select
+                aria-label="Material *"
                 value={inward.material_id}
                 onChange={(e) =>
                   setInward({ ...inward, material_id: e.target.value })
@@ -344,7 +346,7 @@ export default function StoresPage() {
                 }
               >
                 <option value="">No PO / general stock</option>
-                {(pos.data ?? []).map((x) => (
+                {(can("procurement") ? pos.data ?? [] : []).map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.po_number} · {x.supplier_name}
                   </option>
@@ -360,7 +362,7 @@ export default function StoresPage() {
                 }
               >
                 <option value="">General stock</option>
-                {(jobs.data?.items ?? []).map((x) => (
+                {(can("jobs") ? jobs.data?.items ?? [] : []).map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.job_number} · {x.customer_name}
                   </option>
@@ -474,13 +476,14 @@ export default function StoresPage() {
             <label className="field">
               <span>Job *</span>
               <select
+                aria-label="Job *"
                 value={outward.job_id}
                 onChange={(e) =>
                   setOutward({ ...outward, job_id: e.target.value })
                 }
               >
                 <option value="">Select job</option>
-                {(jobs.data?.items ?? []).map((x) => (
+                {(can("jobs") ? jobs.data?.items ?? [] : []).map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.job_number} · {x.customer_name}
                   </option>
@@ -490,6 +493,7 @@ export default function StoresPage() {
             <label className="field">
               <span>Material *</span>
               <select
+                aria-label="Material *"
                 value={outward.material_id}
                 onChange={(e) =>
                   setOutward({ ...outward, material_id: e.target.value })
@@ -701,7 +705,7 @@ export default function StoresPage() {
             <span>Job</span>
             <select value={jobId} onChange={(e) => setJobId(e.target.value)}>
               <option value="">Select job</option>
-              {(jobs.data?.items ?? []).map((x) => (
+              {(can("jobs") ? jobs.data?.items ?? [] : []).map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.job_number} · {x.customer_name}
                 </option>

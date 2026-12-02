@@ -12,7 +12,7 @@ import { Button } from '../../components/ui/button';
 const schema = z.object({ email: z.string().trim().min(1, 'Enter your email address').email('Enter a valid email address'), password: z.string().min(1, 'Enter your password') });
 export default function Login() {
   const { session } = useAuth();
-  const [error, setError] = useState('');
+  const [error, setError] = useState(()=>sessionStorage.getItem('dolf-session-notice')??'');
   const [pending, setPending] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -21,6 +21,7 @@ export default function Login() {
   const failure = useRef<HTMLParagraphElement>(null);
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) });
   const busy = pending || isSubmitting || authenticated;
+  useEffect(()=>{sessionStorage.removeItem('dolf-session-notice');},[]);
   useEffect(() => { if(error) failure.current?.focus(); }, [error]);
   if (session) return <Navigate to="/" replace/>;
   return <main className="login-page">

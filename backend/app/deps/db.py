@@ -12,4 +12,4 @@ def get_db() -> Iterator[Session]:
         yield session
 
 
-DB = Annotated[Session, Depends(get_db)]
+DB = Annotated[Session, Depends(get_db, scope="function")]

@@ -1,5 +1,6 @@
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-nocheck
+import { usePermissions } from "../../hooks/usePermissions";
 import { AttachmentPanel } from "../../components/attachment-panel";
 import { EmptyState } from "../../components/empty-state";
 import { TableScroll } from "../../components/table-scroll";
@@ -39,6 +40,7 @@ const blankPlan = {
 };
 
 export default function ProductionPage() {
+  const { can } = usePermissions();
   const [board, setBoard] = useState<Board>("all");
   const [selectedJob, setSelectedJob] = useState<string | null>(null);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
@@ -61,7 +63,7 @@ export default function ProductionPage() {
   });
   const jobs = useQuery({
     queryKey: ["production-jobs"],
-    queryFn: () => api<{ items: Job[] }>("/jobs?page_size=100"),
+    queryFn: () => api<{ items: Job[] }>("/jobs?page_size=100"), enabled: can("jobs"),
   });
   const templates = useQuery({
     queryKey: ["production-templates"],
@@ -69,7 +71,7 @@ export default function ProductionPage() {
   });
   const detail = useQuery({
     queryKey: ["production-job", selectedJob],
-    queryFn: () => api<JobDetail>(`/jobs/${selectedJob}`),
+    queryFn: () => api<JobDetail>(`/production/jobs/${selectedJob}/tags`),
     enabled: !!selectedJob,
   });
   const selected = detail.data?.tags.find((x) => x.id === selectedTag);
@@ -92,15 +94,15 @@ export default function ProductionPage() {
     enabled: !!selectedTag,
   });
   const inspectionsQ = useQuery({
-    queryKey: ["production-inspections", selectedTag],
+    queryKey: ["production-inspections", selectedTag, can("quality")],
     queryFn: () =>
       api<Inspection[]>(`/quality/tags/${selectedTag}/inspections`),
-    enabled: !!selectedTag,
+    enabled: !!selectedTag && can("quality"),
   });
   const materialsQ = useQuery({
     queryKey: ["production-materials", selectedJob],
     queryFn: () => api<StockTransaction[]>(`/jobs/${selectedJob}/materials`),
-    enabled: !!selectedJob,
+    enabled: !!selectedJob && can("stores"),
   });
   const jobMap = useMemo(
     () => new Map((jobs.data?.items ?? []).map((x) => [x.id, x])),
@@ -280,16 +282,16 @@ export default function ProductionPage() {
               >
                 <div className="flex justify-between">
                   <strong>
-                    {jobMap.get(r.job_id)?.job_number ?? r.job_id.slice(0, 8)}
+                    {r.job_number ?? jobMap.get(r.job_id)?.job_number ?? r.job_id.slice(0, 8)}
                   </strong>
                   <span className="badge">{r.status.replaceAll("_", " ")}</span>
                 </div>
                 <p className="muted text-sm mt-1">
-                  {jobMap.get(r.job_id)?.customer_name ?? "Unknown client"} ·{" "}
+                  {r.customer_name ?? jobMap.get(r.job_id)?.customer_name ?? "Unknown client"} ·{" "}
                   {r.current_stage ?? "No stage assigned"}
                 </p>
                 <p className="muted text-xs mt-2">
-                  Material consumed: {r.material_consumed} · Days since start:{" "}
+                  {can("stores") && <>Material consumed: {r.material_consumed}</>} · Days since start:{" "}
                   {r.days_since_started ?? "—"}
                 </p>
               </button>
@@ -447,9 +449,10 @@ function TagWorkspace({
   onUpdate: () => void;
   onStage: (stage: ProductionStage, status: string) => void;
 }) {
+  const { can } = usePermissions();
   return (
     <div className="mt-5 space-y-6">
-      <section>
+      <fieldset disabled={!can("production","edit")}>
         <h3>Planning · Tag {tag.tag_number}</h3>
         <div className="form-grid mt-3">
           <label className="flex gap-2 items-center">
@@ -533,7 +536,7 @@ function TagWorkspace({
           <Save size={15} />
           Save plan
         </Button>
-      </section>
+      </fieldset>
       <section>
         <h3>Stages</h3>
         <div className="space-y-2 mt-3">
@@ -557,6 +560,7 @@ function TagWorkspace({
                 </p>
               </div>
               <select
+                disabled={!can("production","edit")}
                 value={stage.status}
                 onChange={(e) => onStage(stage, e.target.value)}
               >
@@ -568,7 +572,7 @@ function TagWorkspace({
           ))}
         </div>
       </section>
-      <section>
+      {can("production","create") && <section>
         <h3>Daily production update</h3>
         <div className="form-grid mt-3">
           <label className="field">
@@ -647,8 +651,8 @@ function TagWorkspace({
           <Send size={15} />
           Save daily update
         </Button>
-      </section>
-      <section>
+      </section>}
+      {can("stores") && <section>
         <h3>Stores consumption</h3>
         <TableScroll>
           <table className="mt-3">
@@ -675,8 +679,8 @@ function TagWorkspace({
             No Stores issues recorded for this job.
           </p>
         )}
-      </section>
-      <section>
+      </section>}
+      {can("quality") && <section>
         <h3>Quality / inspection</h3>
         <TableScroll>
           <table className="mt-3">
@@ -703,7 +707,7 @@ function TagWorkspace({
         {!inspections.length && (
           <p className="muted text-sm mt-2">No inspections recorded yet.</p>
         )}
-      </section>
+      </section>}
       <section>
         <h3>Update history</h3>
         {updatesQ.data?.map((x) => (

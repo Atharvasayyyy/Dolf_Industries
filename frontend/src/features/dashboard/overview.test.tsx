@@ -121,7 +121,7 @@ beforeEach(() => {
     .mockReset()
     .mockImplementation(
       (module: string, action = "view") =>
-        module === "jobs" && action === "view",
+        ["jobs","production","stores"].includes(module) && action === "view",
     );
 });
 afterEach(() => {
@@ -235,7 +235,7 @@ test("filters are submitted to the server together and persist when selecting a 
 });
 
 test("production list shows real stage progress, separate material units and no unauthorized job links", async () => {
-  mocks.can.mockReturnValue(false);
+  mocks.can.mockImplementation((module:string)=>["production","stores"].includes(module));
   renderPage("/?view=in_production");
   const table = await screen.findByRole("region", { name: "Dashboard jobs" });
   expect(within(table).getAllByRole("progressbar")[0]).toHaveAttribute(

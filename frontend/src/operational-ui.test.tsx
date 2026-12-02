@@ -15,6 +15,7 @@ import { WorkspaceSummary } from "./components/workspace-summary";
 
 const mocks = vi.hoisted(() => ({ api: vi.fn(), send: vi.fn() }));
 vi.mock("./lib/api", () => ({ api: mocks.api, send: mocks.send }));
+vi.mock("./hooks/usePermissions", () => ({usePermissions:()=>({can:()=>true})}));
 const clients: QueryClient[] = [];
 function open(page: React.ReactNode) {
   const client = new QueryClient({
@@ -80,7 +81,7 @@ test("Quality distinguishes pending data, connection failure, retry and a real e
   expect(
     screen.queryByText("No job tags available for inspection."),
   ).toBeNull();
-  mocks.api.mockResolvedValue({ items: [] });
+  mocks.api.mockResolvedValue([]);
   fireEvent.click(
     screen.getByRole("button", { name: "Retry quality records" }),
   );
@@ -113,7 +114,7 @@ test("production cards filter the existing planning board and job selection pres
           { id: "job-1", job_number: "DOLF-001", customer_name: "Client A" },
         ],
       };
-    if (path === "/jobs/job-1") return { tags: [] };
+    if (path === "/production/jobs/job-1/tags") return { tags: [] };
     return [];
   });
   open(<Production />);
@@ -131,7 +132,7 @@ test("production cards filter the existing planning board and job selection pres
     screen.getByRole("combobox", { name: "Production board status" }),
   ).toHaveValue("in_production");
   fireEvent.click(screen.getByRole("button", { name: /DOLF-001/ }));
-  await waitFor(() => expect(mocks.api).toHaveBeenCalledWith("/jobs/job-1"));
+  await waitFor(() => expect(mocks.api).toHaveBeenCalledWith("/production/jobs/job-1/tags"));
   expect(await screen.findByText("No equipment tags")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /DOLF-001/ })).toHaveAttribute("aria-pressed", "true");
   expect(mocks.send).not.toHaveBeenCalled();

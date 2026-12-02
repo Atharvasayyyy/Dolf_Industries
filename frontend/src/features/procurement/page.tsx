@@ -1,3 +1,4 @@
+import { usePermissions } from "../../hooks/usePermissions";
 import { AttachmentPanel } from "../../components/attachment-panel";
 import { Tabs } from "../../components/tabs";
 import { EmptyState } from "../../components/empty-state";
@@ -62,7 +63,8 @@ const materialSchema = z.object({
 });
 
 export default function ProcurementPage() {
-  const [tab, setTab] = useState<Tab>("overview");
+  const { can } = usePermissions();
+  const [selectedTab, setTab] = useState<Tab>("overview"); const tab = selectedTab === "materials" && !can("stores") ? "overview" : selectedTab;
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState<"supplier" | "material" | "po" | null>(
     null,
@@ -76,11 +78,11 @@ export default function ProcurementPage() {
   });
   const materials = useQuery({
     queryKey: ["procurement-materials"],
-    queryFn: () => api<Material[]>("/materials"),
+    queryFn: () => api<Material[]>("/materials"), enabled: can("stores"),
   });
   const jobs = useQuery({
     queryKey: ["procurement-jobs"],
-    queryFn: () => api<{ items: Job[] }>("/jobs?page_size=100"),
+    queryFn: () => api<{ items: Job[] }>("/jobs?page_size=100"), enabled: can("jobs"),
   });
   const orders = useQuery({
     queryKey: ["procurement-orders"],
@@ -97,7 +99,7 @@ export default function ProcurementPage() {
   );
   const filteredMaterials = useMemo(
     () =>
-      (materials.data ?? []).filter((x) =>
+      (can("stores") ? materials.data ?? [] : []).filter((x) =>
         `${x.name} ${x.specification} ${x.make}`
           .toLowerCase()
           .includes(search.toLowerCase()),
@@ -152,7 +154,7 @@ export default function ProcurementPage() {
         subtitle="Suppliers, materials and purchase orders connected to every job"
       >
         <div className="flex gap-2">
-          <Button
+          {can("procurement","create") && <Button
             variant="outline"
             onClick={() => {
               setEditing(null);
@@ -161,8 +163,8 @@ export default function ProcurementPage() {
           >
             <Plus size={16} />
             Supplier
-          </Button>
-          <Button
+          </Button>}
+          {can("stores","create") && <Button
             variant="outline"
             onClick={() => {
               setEditing(null);
@@ -171,22 +173,22 @@ export default function ProcurementPage() {
           >
             <Plus size={16} />
             Material
-          </Button>
-          <Button onClick={() => setModal("po")}>
+          </Button>}
+          {can("procurement","create") && <Button onClick={() => setModal("po")}>
             <Plus size={16} />
             Purchase order
-          </Button>
+          </Button>}
         </div>
       </PageHeader>
       <Tabs
         value={tab}
-        onChange={setTab}
+        onChange={value => setTab(value as Tab)}
         items={[
           { value: "overview", label: "Overview" },
           { value: "suppliers", label: "Suppliers" },
           { value: "materials", label: "Materials" },
           { value: "orders", label: "Purchase orders" },
-        ]}
+        ].filter(item => item.value !== "materials" || can("stores"))}
         label="Procurement sections"
       />
       {tab !== "overview" && (
@@ -303,7 +305,7 @@ export default function ProcurementPage() {
                     <td>{x.email || "—"}</td>
                     <td>{x.is_active ? "Active" : "Inactive"}</td>
                     <td>
-                      <Button
+                      {can("procurement","edit") && <Button
                         variant="ghost"
                         aria-label="Edit supplier"
                         onClick={() => {
@@ -312,7 +314,7 @@ export default function ProcurementPage() {
                         }}
                       >
                         <Pencil size={15} />
-                      </Button>
+                      </Button>}
                     </td>
                   </tr>
                 ))}
@@ -357,7 +359,7 @@ export default function ProcurementPage() {
                     <td>{x.unit_of_measure}</td>
                     <td>{money(x.default_rate)}</td>
                     <td>
-                      <Button
+                      {can("stores","edit") && <Button
                         variant="ghost"
                         aria-label="Edit material"
                         onClick={() => {
@@ -366,7 +368,7 @@ export default function ProcurementPage() {
                         }}
                       >
                         <Pencil size={15} />
-                      </Button>
+                      </Button>}
                     </td>
                   </tr>
                 ))}
@@ -438,7 +440,7 @@ export default function ProcurementPage() {
           )}
         </div>
       )}
-      {modal === "supplier" && (
+      {modal === "supplier" && can("procurement", editing ? "edit" : "create") && (
         <Modal
           title={editing ? "Edit supplier" : "Add supplier"}
           description="Supplier information used by purchase orders."
@@ -471,7 +473,7 @@ export default function ProcurementPage() {
           />
         </Modal>
       )}
-      {modal === "material" && (
+      {modal === "material" && can("stores", editing ? "edit" : "create") && (
         <Modal
           title={editing ? "Edit material" : "Add material"}
           description="Material master used by purchase orders and Stores."
@@ -503,11 +505,11 @@ export default function ProcurementPage() {
           />
         </Modal>
       )}
-      {modal === "po" && (
+      {modal === "po" && can("procurement","create") && (
         <PurchaseOrderModal
           suppliers={suppliers.data ?? []}
-          materials={materials.data ?? []}
-          jobs={jobs.data?.items ?? []}
+          materials={can("stores") ? materials.data ?? [] : []}
+          jobs={can("jobs") ? jobs.data?.items ?? [] : []}
           onClose={() => setModal(null)}
           onSaved={() => {
             setModal(null);

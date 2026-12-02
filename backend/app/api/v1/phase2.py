@@ -6,7 +6,10 @@ from app.deps.auth import User
 from app.deps.db import DB
 from app.deps.permissions import require_permission as permit
 from app.models.phase2 import *
-from app.models.entities import JobTag
+from app.models.entities import JobTag, Job, Customer
+from sqlalchemy import select
+from fastapi.responses import JSONResponse
+from fastapi.encoders import jsonable_encoder
 from app.schemas import phase2 as s
 from app.services import phase2 as svc
 from app.utils.pagination import Params
@@ -64,7 +67,27 @@ def stage_template_update(uid:UUID,data:s.StageTemplateIn,db:DB):
     for k,v in data.model_dump().items():setattr(row,k,v)
     db.flush();return row
 @router.get('/production/jobs',response_model=list[s.ProductionRollup],dependencies=[Depends(permit('production','view'))])
-def production_jobs(db:DB):return svc.production_rollups(db)
+def production_jobs(db:DB,user:User):
+    rows=jsonable_encoder(svc.production_rollups(db))
+    identities={str(job.id):(job,customer) for job,customer in db.execute(select(Job,Customer).join(Customer,Job.customer_id==Customer.id))}
+    for row in rows:
+        job,customer=identities[row['job_id']]
+        row.update(job_number=job.job_number,customer_name=customer.name)
+        if 'stores.view' not in user.permissions:row.pop('material_consumed',None)
+    return JSONResponse(rows)
+
+@router.get('/production/jobs/{job_id}/tags',dependencies=[Depends(permit('production','view'))])
+def production_job_tags(job_id:UUID,db:DB):
+    # Identity and equipment fields only: no commercial, invoice or stock data.
+    return {'tags':[{'id':tag.id,'tag_number':tag.tag_number,'item_description':tag.item_description,'quantity':tag.quantity} for tag in db.scalars(select(JobTag).where(JobTag.job_id==job_id,~JobTag.is_deleted))]}
+
+@router.get('/quality/jobs',dependencies=[Depends(permit('quality','view'))])
+def quality_jobs(db:DB):
+    inspections={}
+    for row in db.scalars(select(QualityInspection).order_by(QualityInspection.call_raised_date.desc())):
+        inspections.setdefault(row.job_tag_id,[]).append(s.InspectionOut.model_validate(row))
+    clearances={row.job_tag_id:s.ClearanceOut.model_validate(row) for row in db.scalars(select(FinalClearance))}
+    return [{'job':{'id':job.id,'job_number':job.job_number,'customer_name':customer.name},'tag':{'id':tag.id,'tag_number':tag.tag_number},'inspections':inspections.get(tag.id,[]),'clearance':clearances.get(tag.id)} for tag,job,customer in db.execute(select(JobTag,Job,Customer).join(Job,JobTag.job_id==Job.id).join(Customer,Job.customer_id==Customer.id).where(~JobTag.is_deleted))]
 @router.get('/production/tags/{tag_id}/plan',response_model=s.PlanOut|None,dependencies=[Depends(permit('production','view'))])
 def plan_get(tag_id:UUID,db:DB):return db.scalar(__import__('sqlalchemy').select(ProductionPlan).where(ProductionPlan.job_tag_id==tag_id))
 @router.put('/production/tags/{tag_id}/plan',response_model=s.PlanOut,dependencies=[Depends(permit('production','edit'))])

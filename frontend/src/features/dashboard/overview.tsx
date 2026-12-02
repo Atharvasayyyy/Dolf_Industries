@@ -202,7 +202,7 @@ export default function Dashboard() {
   const invalidRange = Boolean(
     draft.date_from && draft.date_to && draft.date_from > draft.date_to,
   );
-  const productionColumns = [
+  const productionColumns = can("production") && [
     "in_production",
     "planned",
     "not_taken_up",
@@ -552,7 +552,7 @@ export default function Dashboard() {
               )}
             </section>
           </div>
-          <section
+          {can("production") && <section
             className="dashboard-production"
             aria-label="Production overview"
           >
@@ -622,9 +622,9 @@ export default function Dashboard() {
                 </Link>
               </p>
             )}
-          </section>
+          </section>}
           <div className="dashboard-bottom-grid">
-            <section
+            {can("production") && <section
               className="dashboard-performance"
               aria-label="Production performance"
             >
@@ -644,7 +644,7 @@ export default function Dashboard() {
                   ? `${d.completion_date_unknown} completed jobs have no recorded completion date and are excluded from monthly performance.`
                   : ""}
               </p>
-            </section>
+            </section>}
             <section className="chart-card min-w-0">
               <div className="card-title-row mb-4">
                 <div>
@@ -740,7 +740,7 @@ export default function Dashboard() {
                       <>
                         <th scope="col">Current stages</th>
                         <th scope="col">Production progress</th>
-                        <th scope="col">Material issued</th>
+                        {can("stores") && <th scope="col">Material issued</th>}
                         <th scope="col">Days since start</th>
                       </>
                     )}
@@ -787,7 +787,7 @@ export default function Dashboard() {
                               "No stages recorded"
                             )}
                           </td>
-                          <td>
+                          {can("stores") && <td>
                             {job.material_consumption.length
                               ? job.material_consumption.map((item) => (
                                   <span className="block" key={item.unit}>
@@ -795,7 +795,7 @@ export default function Dashboard() {
                                   </span>
                                 ))
                               : "No issues recorded"}
-                          </td>
+                          </td>}
                           <td>{job.days_since_started ?? "Not started"}</td>
                         </>
                       )}

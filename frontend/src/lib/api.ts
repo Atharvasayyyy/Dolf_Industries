@@ -1,6 +1,7 @@
 import { toast } from 'sonner';
 import { supabase } from './supabase';
 import type { Page } from './types';
+import { permissionDenied } from './permission-events';
 
 export interface FieldError { field: string; message: string }
 export class ApiError extends Error {
@@ -31,6 +32,7 @@ export async function apiResponse(path: string, options: RequestInit = {}, retry
   }
   if (!response.ok) {
     const error = parseError(response.status, await response.json().catch(() => null));
+    if(response.status===403)permissionDenied(path);
     toast.error(error.message);
     throw error;
   }
