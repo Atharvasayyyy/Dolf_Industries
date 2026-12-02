@@ -30,9 +30,12 @@ def install_errors(app: FastAPI) -> None:
         constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", "")
         messages = {"jobs_number_ci": "Job Number already exists (case-insensitive)",
                     "tags_number_ci": "Tag Number already exists in this job",
-                    "invoices_number_ci": "Invoice Number already exists"}
+                    "invoices_number_ci": "Invoice Number already exists",
+                    "roles_name_ci": "Role name already exists (case-insensitive)",
+                    "profiles_email_ci": "A staff account already uses this email"}
+        details = [{"field": "name", "message": messages[constraint]}] if constraint == 'roles_name_ci' else None
         return JSONResponse(status_code=409, content={"error": {"code": "CONFLICT",
-            "message": messages.get(constraint, "Record conflicts with existing data"), "details": None}})
+            "message": messages.get(constraint, "Record conflicts with existing data"), "details": details}})
 
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, exc: HTTPException) -> JSONResponse:

@@ -34,8 +34,9 @@ class Role(Record):
 
 class RolePermission(Record):
     __tablename__ = "role_permissions"
-    role_id: Mapped[UUID] = mapped_column(ForeignKey("roles.id"))
-    permission_id: Mapped[UUID] = mapped_column(ForeignKey("permissions.id"))
+    id: Mapped[UUID] = mapped_column(default=uuid4, unique=True, primary_key=False)
+    role_id: Mapped[UUID] = mapped_column(ForeignKey("roles.id"), primary_key=True)
+    permission_id: Mapped[UUID] = mapped_column(ForeignKey("permissions.id"), primary_key=True)
 
 
 class Profile(Record):

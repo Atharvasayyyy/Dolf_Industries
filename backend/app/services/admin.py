@@ -58,6 +58,8 @@ def save_role(db: Session, data: s.RoleIn, actor: UUID, uid: UUID | None = None)
     valid = set(db.scalars(select(Permission.id).where(Permission.id.in_(ids))))
     if ids != valid:
         raise AppError(422, "INVALID_PERMISSION", "Unknown permission id")
+    modules = set(db.scalars(select(Permission.module).where(Permission.id.in_(ids), Permission.action != 'view')))
+    ids.update(db.scalars(select(Permission.id).where(Permission.module.in_(modules), Permission.action == 'view')))
     rbac.grantable(db, actor, ids)
     before = [str(x) for x in repo.role_permission_ids(db, role.id)] if uid else []
     role.name, role.description = data.name, data.description
