@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-﻿import {
+import {
   cleanup,
   fireEvent,
   render as renderView,

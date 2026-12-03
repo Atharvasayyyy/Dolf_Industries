@@ -1,8 +1,9 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Literal
 from uuid import UUID, uuid4
 
+from pydantic import JsonValue
 from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -71,7 +72,9 @@ class Job(Record):
     penalty_clause: Mapped[str | None] = mapped_column(Text)
     ld: Mapped[str | None] = mapped_column(Text)
     ld_terms: Mapped[str | None] = mapped_column(Text)
-    status: Mapped[Literal["active", "hold", "completed", "cancelled"]] = mapped_column(Text, default="active")
+    status: Mapped[Literal["active", "hold", "completed", "cancelled"]] = mapped_column(
+        Text, default="active"
+    )
     dispatched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     notes: Mapped[str | None] = mapped_column(Text)
@@ -104,5 +107,5 @@ class AuditLog(Record):
     job_id: Mapped[UUID | None]
     actor_id: Mapped[UUID | None]
     action: Mapped[str] = mapped_column(Text)
-    before_data: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    after_data: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    before_data: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    after_data: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)

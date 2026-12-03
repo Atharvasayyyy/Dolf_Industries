@@ -271,7 +271,7 @@ def test_jobs_export_does_not_leak_the_invoice_ledger(db, admin, client):
     assert "invoiced_total" not in response.text and "123.45" not in response.text
     search = client.get("/api/v1/search", params={"q": job.job_number}, headers=headers(viewer))
     assert search.status_code == 200
-    assert search.json() and set(search.json()[0]) == {"id", "job_number", "po_number"}
+    assert search.json()["items"] and set(search.json()["items"][0]) == {"id", "job_number", "po_number", "customer_name"}
 
 
 def test_custom_untrusted_sql_role_cannot_forge_server_identity(db, admin):

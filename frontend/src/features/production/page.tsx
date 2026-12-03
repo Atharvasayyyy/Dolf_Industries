@@ -24,6 +24,7 @@ import { Button } from "../../components/ui/button";
 import { WorkspaceSummary } from "../../components/workspace-summary";
 
 type Board = "all" | "not_taken_up" | "planned" | "in_production" | "completed";
+type ProductionTag=Pick<Tag,'id'|'tag_number'|'item_description'|'quantity'>;
 const blankPlan = {
   drawing_available: false,
   drawing_received_date: "",
@@ -71,7 +72,7 @@ export default function ProductionPage() {
   const [tagPage,setTagPage]=useState(1);
   const detail = useQuery({
     queryKey: ["production-job", selectedJob,tagPage],
-    queryFn: () => api<Page<Tag>>(`/production/jobs/${selectedJob}/tags?page=${tagPage}`),
+    queryFn: () => api<Page<ProductionTag>>(`/production/jobs/${selectedJob}/tags?page=${tagPage}`),
     enabled: !!selectedJob,
   });
   const selected = detail.data?.items.find((x) => x.id === selectedTag);
@@ -109,14 +110,22 @@ export default function ProductionPage() {
     (x) => board === "all" || x.status === board,
   );
   useEffect(() => {
-    if (planQ.data)
+    const data=planQ.data;
+    if (data)
       setPlan({
-        ...blankPlan,
-        ...planQ.data,
-        manufacturing_days: planQ.data.manufacturing_days ?? "",
-      } as typeof blankPlan);
+        drawing_available:data.drawing_available,
+        drawing_received_date:data.drawing_received_date ?? '',
+        all_materials_available:data.all_materials_available,
+        material_remarks:data.material_remarks ?? '',
+        planned_start_date:data.planned_start_date ?? '',
+        actual_start_date:data.actual_start_date ?? '',
+        manufacturing_days:data.manufacturing_days==null?'':String(data.manufacturing_days),
+        planned_completion_date:data.planned_completion_date ?? '',
+        expected_completion_date:data.expected_completion_date ?? '',
+        status:data.status,
+      });
   }, [planQ.data]);
-  function selectTag(tag: Tag) {
+  function selectTag(tag: ProductionTag) {
     setHistoryPage(1);
     setSelectedTag(tag.id);
     setPlan(blankPlan);
@@ -433,7 +442,7 @@ function TagWorkspace({
   onUpdate,
   onStage,
 }: {
-  tag: Tag;
+  tag: ProductionTag;
   plan: typeof blankPlan;
   setPlan: (x: typeof blankPlan) => void;
   planQ: { isPending: boolean };
@@ -509,7 +518,7 @@ function TagWorkspace({
             <input
               type="number"
               min="0"
-              step="0.5"
+              step="1"
               value={plan.manufacturing_days}
               onChange={(e) =>
                 setPlan({ ...plan, manufacturing_days: e.target.value })

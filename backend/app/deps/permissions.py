@@ -9,4 +9,5 @@ def require_permission(module: str, action: str) -> Callable[..., Principal]:
         if f"{module}.{action}" not in user.permissions:
             raise AppError(403, "FORBIDDEN", f"Permission required: {module}.{action}")
         return user
+
     return guard

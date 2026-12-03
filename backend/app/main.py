@@ -101,11 +101,12 @@ def health() -> Message:
     return Message(message="ok")
 
 
-@app.get('/health/ready')
+@app.get("/health/ready")
 def ready(db: Session = Depends(get_db)) -> JSONResponse:
     matches = migration_matches(db)
-    return JSONResponse({'status':'ok' if matches else 'migration_mismatch'},
-                        status_code=200 if matches else 503)
+    return JSONResponse(
+        {"status": "ok" if matches else "migration_mismatch"}, status_code=200 if matches else 503
+    )
 
 
 for router in (

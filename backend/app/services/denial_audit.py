@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 from app.models.entities import AuditLog
 
 
-def record_denial(engine: Engine, actor: UUID, target: UUID, table: str, path: str, method: str, code: str) -> None:
+def record_denial(
+    engine: Engine, actor: UUID, target: UUID, table: str, path: str, method: str, code: str
+) -> None:
     # A separate transaction survives the rejected request's rollback. Never store
     # the request body, Authorization header or password-bearing query parameters.
     with Session(engine) as db, db.begin():

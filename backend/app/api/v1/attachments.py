@@ -20,24 +20,36 @@ router = APIRouter(prefix="/attachments", tags=["attachments"])
     response_model=s.UploadTicket,
     dependencies=[Depends(permit("attachments", "create"))],
 )
-def request_upload(data: s.AttachmentRequest, db: DB, user: User, response: Response) -> s.UploadTicket:
+def request_upload(
+    data: s.AttachmentRequest, db: DB, user: User, response: Response
+) -> s.UploadTicket:
     response.headers["Cache-Control"] = "no-store"
     return svc.request_upload(db, user, data)
 
 
 @router.get("/contexts", dependencies=[Depends(permit("attachments", "view"))])
-def contexts(job_id: UUID, db: DB, user: User,p:Params) -> Page[dict[str,str]]:
-    rows=[row for row in svc.contexts(db,user,job_id) if p.q.lower() in row['label'].lower()]
-    return Page(items=rows[(p.page-1)*p.page_size:p.page*p.page_size],total=len(rows),page=p.page,page_size=p.page_size)
+def contexts(job_id: UUID, db: DB, user: User, p: Params) -> Page[dict[str, str]]:
+    rows = [row for row in svc.contexts(db, user, job_id) if p.q.lower() in row["label"].lower()]
+    return Page(
+        items=rows[(p.page - 1) * p.page_size : p.page * p.page_size],
+        total=len(rows),
+        page=p.page,
+        page_size=p.page_size,
+    )
 
 
 @router.get(
     "", response_model=Page[s.AttachmentOut], dependencies=[Depends(permit("attachments", "view"))]
 )
 def attachments(
-    entity_type: s.EntityType, entity_id: UUID, db: DB, user: User,p:Params, include_archived: bool = False
+    entity_type: s.EntityType,
+    entity_id: UUID,
+    db: DB,
+    user: User,
+    p: Params,
+    include_archived: bool = False,
 ) -> Page[s.AttachmentOut]:
-    return svc.attachment_page(db,user,entity_type,entity_id,include_archived,p)
+    return svc.attachment_page(db, user, entity_type, entity_id, include_archived, p)
 
 
 @router.put(
@@ -67,7 +79,9 @@ async def upload_content(uid: UUID, request: Request, db: DB, user: User) -> s.A
     response_model=s.SignedDownload,
     dependencies=[Depends(permit("attachments", "view"))],
 )
-def download(uid: UUID, db: DB, user: User, response: Response, preview: bool = False) -> s.SignedDownload:
+def download(
+    uid: UUID, db: DB, user: User, response: Response, preview: bool = False
+) -> s.SignedDownload:
     response.headers["Cache-Control"] = "no-store"
     return svc.download(db, user, uid, preview)
 

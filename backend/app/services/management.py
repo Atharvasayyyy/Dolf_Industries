@@ -134,7 +134,7 @@ def management_snapshot(
         )
     ):
         consumed[job_id].append(s.MaterialConsumption(unit=unit, quantity=quantity))
-    clients = [
+    clients: list[s.ClientChoice] = [
         {"id": str(uid), "name": name}
         for uid, name in db.execute(
             select(Customer.id, Customer.name)
@@ -202,7 +202,7 @@ def management_snapshot(
         state: [row for row in pending if row.production_state == state]
         for state in ("not_taken_up", "planned", "in_production", "completed")
     }
-    monthly = []
+    monthly: list[s.MonthBucket] = []
     for offset in range(12):
         start, end = month_range(today, offset)
         group = due(start, end)

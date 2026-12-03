@@ -21,7 +21,11 @@ class Principal:
 bearer = HTTPBearer(auto_error=False)
 
 
-def current_user(db: DB, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)], request: Request) -> Principal:
+def current_user(
+    db: DB,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    request: Request,
+) -> Principal:
     if credentials is None:
         raise AppError(401, "AUTH_REQUIRED", "Please sign in")
     uid = verify_token(credentials.credentials)
@@ -35,8 +39,11 @@ def current_user(db: DB, credentials: Annotated[HTTPAuthorizationCredentials | N
     role = db.get(Role, profile.role_id)
     if role is None:
         raise AppError(403, "NO_ROLE", "No role assigned")
-    perms = db.scalars(select(Permission).join(RolePermission, RolePermission.permission_id == Permission.id)
-                      .where(RolePermission.role_id == role.id)).all()
+    perms = db.scalars(
+        select(Permission)
+        .join(RolePermission, RolePermission.permission_id == Permission.id)
+        .where(RolePermission.role_id == role.id)
+    ).all()
     return Principal(profile, role, frozenset(f"{p.module}.{p.action}" for p in perms))
 
 

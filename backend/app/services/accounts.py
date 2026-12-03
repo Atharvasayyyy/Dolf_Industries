@@ -1,11 +1,12 @@
 """Shared SQL filters, pagination and exact financial aggregates for Accounts/exports."""
 
 from datetime import date
+from decimal import Decimal
 from typing import Self
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.entities import Customer, Invoice, Job
@@ -40,7 +41,24 @@ class AccountFilters(BaseModel):
         return self
 
 
-def jobs_query(filters: AccountFilters):
+def jobs_query(
+    filters: AccountFilters,
+) -> Select[
+    tuple[
+        UUID,
+        str,
+        UUID,
+        str,
+        str | None,
+        Decimal,
+        str | None,
+        Decimal,
+        int,
+        Decimal,
+        str,
+        date | None,
+    ]
+]:
     totals = (
         select(
             Invoice.job_id,
@@ -79,7 +97,9 @@ def jobs_query(filters: AccountFilters):
     if filters.job_id:
         stmt = stmt.where(Job.id == filters.job_id)
     if filters.scheduled is not None:
-        stmt = stmt.where(Job.delivery_date.is_not(None) if filters.scheduled else Job.delivery_date.is_(None))
+        stmt = stmt.where(
+            Job.delivery_date.is_not(None) if filters.scheduled else Job.delivery_date.is_(None)
+        )
     if filters.delivery_from:
         stmt = stmt.where(Job.delivery_date >= filters.delivery_from)
     if filters.delivery_to:
@@ -112,7 +132,9 @@ def jobs_query(filters: AccountFilters):
     return stmt
 
 
-def invoices_query(filters: AccountFilters):
+def invoices_query(
+    filters: AccountFilters,
+) -> Select[tuple[UUID, str, date, Decimal, str | None, UUID, str, str, Status, date | None]]:
     selected = jobs_query(filters).subquery()
     stmt = (
         select(

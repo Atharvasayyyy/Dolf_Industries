@@ -1,10 +1,9 @@
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
 from uuid import UUID
 
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import Select, delete, func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
@@ -32,9 +31,9 @@ def audit(
     table: str,
     uid: UUID,
     action: str,
-    actor: UUID,
-    before: dict[str, Any] | None = None,
-    after: dict[str, Any] | None = None,
+    actor: UUID | None,
+    before: dict[str, object] | None = None,
+    after: dict[str, object] | None = None,
     job_id: UUID | None = None,
 ) -> None:
     db.add(
@@ -64,13 +63,14 @@ def roles_out(db: Session, roles: list[Role]) -> list[s.RoleOut]:
         )
     ):
         grants[role_id].append(permission_id)
-    counts = dict(
-        db.execute(
+    counts = {
+        role_id: count
+        for role_id, count in db.execute(
             select(Profile.role_id, func.count())
             .where(Profile.role_id.in_(ids))
             .group_by(Profile.role_id)
         ).all()
-    )
+    }
     return [
         s.RoleOut.model_validate(role).model_copy(
             update={
@@ -270,7 +270,7 @@ def reset_password(db: Session, uid: UUID, data: s.PasswordIn, actor: UUID) -> N
     )
 
 
-def assignable_role_query(db: Session, user: Principal):
+def assignable_role_query(db: Session, user: Principal) -> Select[tuple[Role]]:
     _, role, grants = rbac.actor(db, user.profile.id)
     stmt = select(Role)
     if not role.is_system:
@@ -393,13 +393,14 @@ def job_out(db: Session, job: Job, customer_name: str | None = None) -> s.JobOut
 
 
 def jobs_out(db: Session, jobs: list[Job]) -> list[s.JobOut]:
-    names = dict(
-        db.execute(
+    names = {
+        uid: name
+        for uid, name in db.execute(
             select(Customer.id, Customer.name).where(
                 Customer.id.in_([job.customer_id for job in jobs])
             )
         ).all()
-    )
+    }
     return [job_out(db, job, names.get(job.customer_id, "")) for job in jobs]
 
 

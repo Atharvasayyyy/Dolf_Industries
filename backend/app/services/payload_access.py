@@ -1,8 +1,9 @@
 """Remove fields belonging to modules outside the caller's read scope."""
 
-from typing import Any
+from typing import cast
 
 from fastapi.encoders import jsonable_encoder
+from pydantic import BaseModel, JsonValue
 
 from app.deps.auth import Principal
 
@@ -43,10 +44,10 @@ def forbidden_fields(user: Principal) -> set[str]:
     return denied
 
 
-def readable_payload(value: Any, user: Principal) -> Any:
+def readable_payload(value: object, user: Principal) -> JsonValue:
     denied = forbidden_fields(user)
 
-    def clean(item: Any) -> Any:
+    def clean(item: JsonValue) -> JsonValue:
         if isinstance(item, list):
             return [clean(child) for child in item]
         if isinstance(item, dict):
@@ -62,4 +63,10 @@ def readable_payload(value: Any, user: Principal) -> Any:
             }
         return item
 
-    return clean(jsonable_encoder(value))
+    return clean(cast(JsonValue, jsonable_encoder(value)))
+
+
+def readable_record(value: BaseModel, user: Principal) -> dict[str, JsonValue]:
+    result = readable_payload(value, user)
+    assert isinstance(result, dict)
+    return result

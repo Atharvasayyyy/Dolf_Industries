@@ -4,12 +4,13 @@ import hashlib
 import io
 from datetime import datetime, timezone
 from pathlib import PurePath
-from typing import Any, Iterable
+from typing import Iterable, cast
 from uuid import UUID, uuid4
 from zipfile import BadZipFile, ZipFile
 
-from sqlalchemy import select
+from sqlalchemy import Row, select
 from sqlalchemy.orm import Session
+from storage3._sync.file_api import SyncBucketProxy
 
 from app.core.config import settings
 from app.core.errors import AppError
@@ -18,7 +19,9 @@ from app.deps.auth import Principal
 from app.models.entities import Invoice, Job, JobTag, Profile
 from app.models.phase2 import Attachment, PurchaseOrder, QualityInspection, StockTransaction
 from app.schemas import attachments as s
+from app.schemas.admin import Page
 from app.services.admin import audit, register_tag_reference_check
+from app.utils.pagination import ListParams
 
 MAX_SIZE = 20971520
 TYPES = {
@@ -32,7 +35,10 @@ TYPES = {
     ".xls": "application/vnd.ms-excel",
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
-RECORDS: dict[str, tuple[type[Any], str]] = {
+RECORDS: dict[
+    str,
+    tuple[type[Job | JobTag | Invoice | PurchaseOrder | StockTransaction | QualityInspection], str],
+] = {
     "jobs": (Job, "jobs"),
     "job_tags": (JobTag, "jobs"),
     "invoices": (Invoice, "invoices"),
@@ -54,12 +60,16 @@ def record_access(
         raise AppError(422, "INVALID_RECORD_TYPE", "Unsupported attachment record type")
     model, module = RECORDS[entity_type]
     permission(user, module)
-    record = db.get(model, entity_id)
+    record = cast(
+        Job | JobTag | Invoice | PurchaseOrder | StockTransaction | QualityInspection | None,
+        db.get(model, entity_id),
+    )
     if record is None or getattr(record, "is_deleted", False):
         raise AppError(404, "NOT_FOUND", "Linked record not found")
-    if entity_type == "jobs":
+    job_id: UUID | None
+    if isinstance(record, Job):
         job_id = record.id
-    elif entity_type == "quality_inspections":
+    elif isinstance(record, QualityInspection):
         tag = db.get(JobTag, record.job_tag_id)
         if tag is None or tag.is_deleted:
             raise AppError(404, "NOT_FOUND", "Linked tag not found")
@@ -73,7 +83,7 @@ def record_access(
     return job_id, module
 
 
-def private_bucket() -> Any:
+def private_bucket() -> SyncBucketProxy:
     try:
         storage = auth_admin().storage
         bucket = storage.get_bucket(settings.storage_bucket)
@@ -258,8 +268,13 @@ def list_attachments(
 
 
 def attachment_page(
-    db: Session, user: Principal, entity_type: str, entity_id: UUID, include_archived: bool, p
-):
+    db: Session,
+    user: Principal,
+    entity_type: str,
+    entity_id: UUID,
+    include_archived: bool,
+    p: ListParams,
+) -> Page[s.AttachmentOut]:
     from app.schemas.admin import Page
 
     rows, total = attachment_rows(db, user, entity_type, entity_id, include_archived, p)
@@ -267,8 +282,13 @@ def attachment_page(
 
 
 def attachment_rows(
-    db: Session, user: Principal, entity_type: str, entity_id: UUID, include_archived: bool, p=None
-):
+    db: Session,
+    user: Principal,
+    entity_type: str,
+    entity_id: UUID,
+    include_archived: bool,
+    p: ListParams | None = None,
+) -> tuple[list[s.AttachmentOut], int]:
     permission(user, "attachments")
     actual_job, _ = record_access(db, user, entity_type, entity_id)
     if include_archived:
@@ -371,7 +391,9 @@ def contexts(db: Session, user: Principal, job_id: UUID) -> list[dict[str, str]]
         }
     ]
 
-    def append(entity_type: str, records: Iterable[Any], module: str) -> None:
+    def append(
+        entity_type: str, records: Iterable[tuple[UUID, str] | Row[tuple[UUID, str]]], module: str
+    ) -> None:
         rows.extend(
             {"entity_type": entity_type, "entity_id": str(uid), "label": label, "module": module}
             for uid, label in records

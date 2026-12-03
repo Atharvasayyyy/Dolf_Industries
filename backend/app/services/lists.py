@@ -1,6 +1,7 @@
 """Bounded, batched operational lists. No queries inside result-row loops."""
 
 from collections import defaultdict
+from datetime import date
 from decimal import Decimal
 from typing import TypeVar
 from uuid import UUID
@@ -8,6 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel
 from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.selectable import Subquery
 
 from app.models.entities import Customer, Job, JobTag, Record
 from app.models.phase2 import (
@@ -150,7 +152,7 @@ def po_outputs(db: Session, orders: list[PurchaseOrder]) -> list[s.POOut]:
                 **values,
                 items=items,
                 supplier_name=suppliers_by_id.get(order.supplier_id),
-                job_number=jobs.get(order.job_id),
+                job_number=jobs.get(order.job_id) if order.job_id else None,
                 total_amount=sum((line.total_amount for line in items), Decimal(0)),
                 received_quantity=sum((line.received_qty for line in items), Decimal(0)),
                 pending_quantity=sum((line.pending_qty for line in items), Decimal(0)),
@@ -174,13 +176,14 @@ def purchase_orders(db: Session, p: ListParams) -> Page[s.POOut]:
             )
         )
     rows, total = paginate(db, stmt, PurchaseOrder, p, {"po_number", "po_date", "status"})
-    summary = dict(
-        db.execute(
+    summary: dict[str, int | str] = {
+        status: count
+        for status, count in db.execute(
             stmt.with_only_columns(PurchaseOrder.status, func.count()).group_by(
                 PurchaseOrder.status
             )
         ).all()
-    )
+    }
     ordered = (
         select(
             PurchaseOrderItem.purchase_order_id,
@@ -253,9 +256,9 @@ def transactions_query(
     txn_type: str | None = None,
     job_id: UUID | None = None,
     material_id: UUID | None = None,
-    date_from=None,
-    date_to=None,
-):
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> Select[tuple[StockTransaction]]:
     stmt = (
         select(StockTransaction)
         .join(Material, Material.id == StockTransaction.material_id)
@@ -285,11 +288,11 @@ def transactions_query(
 def transactions(
     db: Session,
     p: ListParams,
-    txn_type=None,
-    job_id=None,
-    material_id=None,
-    date_from=None,
-    date_to=None,
+    txn_type: str | None = None,
+    job_id: UUID | None = None,
+    material_id: UUID | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
 ) -> Page[s.StockOut]:
     rows, total = paginate(
         db,
@@ -310,20 +313,21 @@ def transactions(
             select(Job).where(Job.id.in_([row.job_id for row in rows if row.job_id]))
         )
     }
-    counts = dict(
-        db.execute(
+    counts: dict[str, int | str] = {
+        kind: count
+        for kind, count in db.execute(
             transactions_query(p.q, txn_type, job_id, material_id, date_from, date_to)
             .with_only_columns(StockTransaction.txn_type, func.count())
             .group_by(StockTransaction.txn_type)
         ).all()
-    )
+    }
     return Page(
         items=[
             s.StockOut.model_validate(row).model_copy(
                 update={
                     "material_name": materials[row.material_id].name,
                     "unit_of_measure": materials[row.material_id].unit_of_measure,
-                    "job_number": jobs.get(row.job_id),
+                    "job_number": jobs.get(row.job_id) if row.job_id else None,
                 }
             )
             for row in rows
@@ -335,7 +339,7 @@ def transactions(
     )
 
 
-def production_states():
+def production_states() -> Subquery:
     state = case(
         (func.bool_or(ProductionPlan.status == "in_production"), "in_production"),
         (func.bool_or(ProductionPlan.status == "planned"), "planned"),
@@ -366,7 +370,10 @@ def production_jobs(
     )
     if p.q:
         stmt = stmt.where(or_(Job.job_number.ilike(f"%{p.q}%"), Customer.name.ilike(f"%{p.q}%")))
-    counts = dict(db.execute(stmt.with_only_columns(state, func.count()).group_by(state)).all())
+    counts: dict[str, int | str] = {
+        str(kind): int(count)
+        for kind, count in db.execute(stmt.with_only_columns(state, func.count()).group_by(state))
+    }
     if board and board != "all":
         stmt = stmt.where(state == board)
     jobs, total = paginate(db, stmt, Job, p, {"job_number", "delivery_date", "status"})
@@ -393,7 +400,7 @@ def production_jobs(
     )
 
 
-def quality_jobs(db: Session, p: ListParams):
+def quality_jobs(db: Session, p: ListParams) -> Page[s.QualityRow]:
     stmt = (
         select(JobTag, Job, Customer)
         .join(Job, Job.id == JobTag.job_id)
@@ -453,18 +460,20 @@ def quality_jobs(db: Session, p: ListParams):
         row.job_tag_id: s.ClearanceOut.model_validate(row)
         for row in db.scalars(select(FinalClearance).where(FinalClearance.job_tag_id.in_(ids)))
     }
-    return {
-        "items": [
-            {
-                "job": {"id": job.id, "job_number": job.job_number, "customer_name": customer.name},
-                "tag": {"id": tag.id, "tag_number": tag.tag_number},
-                "inspections": inspections[tag.id],
-                "clearance": clearances.get(tag.id),
-            }
+    return Page(
+        items=[
+            s.QualityRow(
+                job=s.JobIdentity(
+                    id=job.id, job_number=job.job_number, customer_name=customer.name
+                ),
+                tag=s.QualityTag(id=tag.id, tag_number=tag.tag_number),
+                inspections=inspections[tag.id],
+                clearance=clearances.get(tag.id),
+            )
             for tag, job, customer in rows
         ],
-        "total": total,
-        "page": p.page,
-        "page_size": p.page_size,
-        "summary": dict(summary._mapping),
-    }
+        total=total,
+        page=p.page,
+        page_size=p.page_size,
+        summary={str(key): int(value) for key, value in summary._mapping.items()},
+    )

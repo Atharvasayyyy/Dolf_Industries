@@ -3,8 +3,8 @@
 import csv
 import io
 import re
-from collections.abc import Sequence
-from typing import Any, Literal
+from collections.abc import Mapping, Sequence
+from typing import Literal
 
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook  # type: ignore[import-untyped]
@@ -12,7 +12,7 @@ from openpyxl import Workbook  # type: ignore[import-untyped]
 ExportFormat = Literal["csv", "xlsx"]
 
 
-def csv_value(value: Any) -> Any:
+def csv_value(value: object) -> object:
     if isinstance(value, str) and re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?", value):
         return value
     if isinstance(value, str) and (
@@ -23,7 +23,7 @@ def csv_value(value: Any) -> Any:
 
 
 def export_file(
-    rows: Sequence[dict[str, Any]], fmt: ExportFormat, filename: str, columns: Sequence[str]
+    rows: Sequence[Mapping[str, object]], fmt: ExportFormat, filename: str, columns: Sequence[str]
 ) -> StreamingResponse:
     headers = {"Content-Disposition": f'attachment; filename="{filename}.{fmt}"'}
     if fmt == "xlsx":

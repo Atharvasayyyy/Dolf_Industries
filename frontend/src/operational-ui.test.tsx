@@ -72,7 +72,7 @@ test('loaded production plans save only input fields and retain explicit zero da
     if (path.startsWith('/jobs?')) return {items:[]};
     if (path === '/production/jobs/job-1/tags') return {tags:[{id:'tag-1',tag_number:'TAG/1',quantity:1}]};
     if (path.includes('/updates?')) return {items:[],total:0,page_size:10};
-    if (path.endsWith('/plan')) return {id:'server-id',job_tag_id:'tag-1',created_at:'2026-12-01',updated_at:'2026-12-01',drawing_available:true,all_materials_available:false,material_remarks:'Existing',manufacturing_days:'0',status:'planned'};
+    if (path.endsWith('/plan')) return {id:'server-id',job_tag_id:'tag-1',created_at:'2026-12-01',updated_at:'2026-12-01',drawing_available:true,all_materials_available:false,material_remarks:'Existing',manufacturing_days:0,status:'planned'};
     return [];
   });
   mocks.send.mockResolvedValue({});

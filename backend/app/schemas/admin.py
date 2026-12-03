@@ -1,9 +1,17 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Any, Generic, Literal, TypeVar
+from typing import Annotated, Generic, Literal, TypeVar
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    JsonValue,
+    StringConstraints,
+    field_validator,
+)
 
 Name = Annotated[str, StringConstraints(min_length=1, max_length=200, strip_whitespace=True)]
 Money = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
@@ -21,7 +29,7 @@ class Page(BaseModel, Generic[T]):
     total: int
     page: int
     page_size: int
-    summary: dict[str,int|str] | None = None
+    summary: dict[str, int | str] | None = None
 
 
 class RecordOut(Schema):
@@ -122,14 +130,15 @@ class InvoiceOut(InvoiceIn, RecordOut):
 
 
 class JobIn(Schema):
-    job_number: str = Field(default='',validate_default=True)
+    job_number: str = Field(default="", validate_default=True)
 
-    @field_validator('job_number',mode='before')
+    @field_validator("job_number", mode="before")
     @classmethod
     def manual_job_number(cls, value: object) -> str:
-        if not isinstance(value,str) or not value.strip():
-            raise ValueError('Job Number is required')
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("Job Number is required")
         return value.strip()
+
     customer_id: UUID
     po_number: str | None = None
     po_date: date | None = None
@@ -173,8 +182,8 @@ class AuditOut(RecordOut):
     job_id: UUID | None
     actor_id: UUID | None
     action: str
-    before_data: dict[str, Any] | None
-    after_data: dict[str, Any] | None
+    before_data: dict[str, JsonValue] | None
+    after_data: dict[str, JsonValue] | None
 
 
 class Overview(Schema):
@@ -200,7 +209,7 @@ class Message(Schema):
 class ErrorDetail(BaseModel):
     code: str
     message: str
-    details: Any = None
+    details: object = None
 
 
 class ErrorResponse(BaseModel):

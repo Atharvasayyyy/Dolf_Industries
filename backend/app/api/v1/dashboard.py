@@ -8,6 +8,10 @@ from app.services.admin import overview
 router = APIRouter(tags=["dashboard"])
 
 
-@router.get("/dashboards/admin-overview", response_model=Overview, dependencies=[Depends(permit("dashboard", "view")), Depends(permit("jobs", "view"))])
+@router.get(
+    "/dashboards/admin-overview",
+    response_model=Overview,
+    dependencies=[Depends(permit("dashboard", "view")), Depends(permit("jobs", "view"))],
+)
 def admin_overview(db: DB) -> Overview:
     return overview(db)
