@@ -96,3 +96,26 @@ def test_concurrent_receipts_cannot_exceed_po(isolated_database):
             return error.code
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(receive,requests)) == ['RECEIPT_EXCEEDS_ORDERED','accepted']
+
+
+@pytest.mark.parametrize("quantity", [0, 5])
+def test_po_edit_cannot_remove_received_quantity(db, receipt_fixture, quantity):
+    po, data, materials = receipt_fixture
+    svc.inward(db, receipt(po, materials[0], 8))
+    changed = data.model_copy(deep=True)
+    changed.items = [POItemIn(material_id=materials[0].id, quantity=Decimal(quantity), item_rate=Decimal(1))] if quantity else []
+    with pytest.raises(AppError) as error:
+        svc.save_po(db, changed, po.id)
+    assert error.value.code == "RECEIPT_EXCEEDS_ORDERED"
+    assert svc.po_out(db, po).pending_quantity == 2
+
+
+def test_receipt_rejects_zero_ordered_quantity(db, receipt_fixture):
+    po, data, materials = receipt_fixture
+    with pytest.raises(ValidationError):
+        POItemIn(material_id=materials[0].id, quantity=Decimal(0), item_rate=Decimal(1))
+    data.items = []  # Valid empty PO: grouped ordered quantity is zero.
+    svc.save_po(db, data, po.id)
+    with pytest.raises(AppError) as error:
+        svc.inward(db, receipt(po, materials[0], 1))
+    assert error.value.code == "MATERIAL_NOT_ORDERED"

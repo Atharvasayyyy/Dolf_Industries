@@ -83,6 +83,18 @@ def save_po(db: Session, data: s.POIn, uid: UUID | None = None) -> PurchaseOrder
         raise AppError(
             409, "DUPLICATE_PO_NUMBER", "A purchase order with this reference already exists"
         )
+    if uid:
+        ordered: dict[UUID, Decimal] = {}
+        for item in data.items:
+            if item.material_id is not None:
+                ordered[item.material_id] = ordered.get(item.material_id, Decimal(0)) + item.quantity
+        received = db.execute(
+            select(StockTransaction.material_id, func.sum(StockTransaction.accepted_qty))
+            .where(StockTransaction.purchase_order_id == uid, StockTransaction.txn_type == "inward")
+            .group_by(StockTransaction.material_id)
+        ).all()
+        if any(Decimal(qty or 0) > ordered.get(material_id, Decimal(0)) for material_id, qty in received):
+            raise AppError(409, "RECEIPT_EXCEEDS_ORDERED", "Ordered quantity cannot be less than accepted receipts")
     before = (
         {
             k: getattr(row, k)

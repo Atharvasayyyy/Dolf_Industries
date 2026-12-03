@@ -9,7 +9,7 @@ The ten supplied assumptions apply: one company; one dynamic role per user; tag-
 5. Global invoice listing is provided alongside job-scoped invoice writes. Profile password changes use authenticated Supabase session APIs.
 6. Local application containers use Supabase Cloud Auth and PostgreSQL configured by environment. An optional local PostgreSQL service supports migrations and tests, but does not emulate Supabase Auth.
 7. Phase 2 attachment uploads use the backend as the signed-upload contract; the browser uploads directly to the private `job-files` bucket after the request endpoint validates metadata. Storage deletion/download integration remains provider-configured through the returned storage path.
-8. Stock balance for a job includes general stock plus that job's allocated stock for outward validation; the stock view exposes general stock as a null job ID.
+8. **Superseded by CR2A-7:** outward validation uses the global material balance across all jobs under a material lock. The common-stock redesign remains CR2B scope.
 
 
 ## CR2A assumptions to confirm with client

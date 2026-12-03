@@ -70,6 +70,13 @@ def test_anonymous_rest_every_relation(db: Session):
         token = jwt.encode({'sub':str(uuid4()),'role':'authenticated','aud':'authenticated',
                             'exp':datetime.now(timezone.utc)+timedelta(minutes=5)},secret,algorithm='HS256')
         client.headers['Authorization'] = f'Bearer {token}'
+        # Nonempty writes with impossible identity predicates exercise grants without changing records.
+        for name in names:
+            key_column = 'version_num' if name == 'alembic_version' else ('material_id' if name == 'v_stock_balance' else 'id')
+            missing = str(uuid4())
+            for method, body in [('POST', {key_column: missing}), ('PATCH', {key_column: missing}), ('DELETE', None)]:
+                response = client.request(method, f'{url}/rest/v1/{name}', params={key_column: f'eq.{missing}'}, json=body)
+                assert not response.is_success, (name, method, response.status_code)
         for name in names:
             response = client.get(f'{url}/rest/v1/{name}', params={'select':'*','limit':1})
             assert response.status_code in (401,403) or (

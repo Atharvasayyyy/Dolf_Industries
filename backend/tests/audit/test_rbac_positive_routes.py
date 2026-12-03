@@ -56,7 +56,7 @@ def test_every_route_accepts_its_required_permissions_with_valid_records(live):
         "grn_number": "GRN-" + prefix,
     }
     ok("POST", "/stores/inward", inward_body)
-    templates = ok("GET", "/production/stages")
+    templates = ok("GET", "/production/stages")["items"]
     stage = (
         templates[0]
         if templates
@@ -223,7 +223,7 @@ def test_every_route_accepts_its_required_permissions_with_valid_records(live):
                 if method == "POST":
                     body = {
                         "name": "NEW-" + uuid4().hex,
-                        "sequence": max(t["sequence"] for t in ok("GET", "/production/stages")) + 1,
+                        "sequence": max(t["sequence"] for t in ok("GET", "/production/stages")["items"]) + 1,
                         "is_active": True,
                     }
             elif path.startswith("/production/tags"):

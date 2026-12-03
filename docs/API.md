@@ -45,3 +45,11 @@ The reported successful-save discard prompt did not reproduce at the CR2A baseli
 Accounts downloads use `GET /exports/accounts` with the exact Accounts filters above, `fmt=csv|xlsx` and `report=jobs|invoices`. Both report types require `accounts.export` and append `ACCOUNTS_EXPORT` with structured filters, report type and row count. The browser saves the generated API file; it no longer assembles a local CSV from the current page.
 
 `GET /exports/stock-transactions` accepts `q`, `txn_type=inward|outward|adjustment`, `job_id`, `material_id`, `date_from` and `date_to` in addition to `fmt`. The same transaction query backs the Stores ledger and export. Date ranges are inclusive and reversed ranges reject with 422. `stores.export` is required and the `EXPORT` audit records the applied filters. The export centre exposes supported stock filters. Files retain the existing formula escaping, content-type checks and safe server filename handling.
+
+## CR2A final compatibility notes
+
+Release API and frontend together after migrations 0013..0016. Every business collection uses `{items,total,page,page_size}` (max page_size 100); matching `summary` is independent of the displayed page. Permission catalogue groups are finite metadata, not record pickers. Job detail remains an object. Searchable customer, job, supplier, material and PO selectors use server-side `q` rather than assuming the first 100 contain every record.
+
+PO edits also reject removing a received material or lowering its ordered quantity below accepted receipts (`409 RECEIPT_EXCEEDS_ORDERED`), preserving the same receipt invariant after edits. Manufacturing days are an integer or null. Job Number must be explicitly supplied; blank/null/missing values return `422 VALIDATION_ERROR` with `Job Number is required`.
+
+Direct Supabase REST is not a business-data API: authenticated SELECT grants are constrained by backend-only RLS; no anonymous or authenticated client can read business records or write them directly. FastAPI performs current role/permission checks on every request. Local integration checks enumerate all public tables, views, sequences and functions and test HTTP reads/writes.

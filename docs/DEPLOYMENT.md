@@ -56,3 +56,31 @@ FROM pg_default_acl;
 The local `test` compose profile supplies disposable PostgreSQL. Supabase Auth remains external, so local login requires a configured Supabase project.
 
 For VPS operation, create a non-root deploy user, allow only SSH/80/443 in the firewall, enable fail2ban, and keep `.env` files outside source control. Set the Supabase `job-files` bucket private. Run `backend/scripts/backup.sh` from cron with `BACKUP_DATABASE_URL` and `BACKUP_RETENTION_DAYS`; test restores with the printed `pg_restore` command. Caddy adds HSTS, CSP, frame, content-type and referrer headers. Logs are available with `docker compose logs --tail=200 backend` and JSON-file rotation is configured in Compose.
+
+## CR2A migration acceptance (local only)
+
+Code head is `0016`. No deployed connection was used or migration applied by this task. Before deploying, coordinate the API and frontend release: business list responses now use Page objects, and the backend expects `jobs.completed_at`.
+
+| Migration | Change | Business rows modified in local upgrade | Acceptance fixture |
+| --- | --- | --- | --- |
+| 0013 | 22 public tables / 1 view / 12 functions: REST ACLs, restrictive policies, invoker view, future defaults; 372 private rollback-command rows captured in the discovery DB | 0 | Empty schema, demo data and authenticated/anonymous REST checks; downgrade restores prior ACLs, so REST must remain blocked during rollback |
+| 0014 | Plan duration/date constraints | 0 | Fractional pre-existing duration aborts with plan UUID; revision remains 0013 and data preserved |
+| 0015 | CI GRN/PO/supplier indexes; required trimmed inward GRN | 0 | Duplicate supplier case variants abort with both UUIDs; revision remains 0014 and both rows preserved; explicit correction then upgrades |
+| 0016 | `jobs.completed_at`, audited-transition backfill | 0 backfilled / 0 unknown in both original isolated DB upgrades | Dedicated fixture: 1 row backfilled from latest of 2 transition records; 1 unknown completion reported and kept NULL; both jobs preserved through downgrade/re-upgrade |
+
+`test_seed_demo.py` builds an empty database, runs the real seed twice (2 customers, 3 jobs, 3 tags, 1 material, 1 supplier, 1 PO, 6 roles including system administrator), downgrades to 0012 and upgrades to head without losing jobs. `test_cr2a_migrations.py` exercises the dirty-data preflight and completion cases. New migrations never silently repair incompatible data. Correct reported records through an authorized maintenance workflow before retrying.
+
+For full local verification with real Auth and private Storage, use the commands in [CR2A report](CHANGES/CR2A_REPORT.md). The existing `tests/audit/run_all.py` now enforces coverage >=95.68% as well as lint, strict types, frontend checks, build and real browser flows. Its database guard only accepts local port 15422. Keep deployment environment files out of this test process.
+
+Additional REST verification (all returned privilege booleans must be false; every business base table must retain its restrictive policy):
+
+```sql
+SELECT c.relname,
+  has_sequence_privilege('anon',c.oid,'USAGE,SELECT,UPDATE') AS anon_sequence_access,
+  has_sequence_privilege('authenticated',c.oid,'USAGE,SELECT,UPDATE') AS authenticated_sequence_access
+FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+WHERE n.nspname='public' AND c.relkind='S';
+SELECT tablename,policyname,permissive,roles,cmd,qual,with_check
+FROM pg_policies WHERE schemaname='public' AND policyname='cr2a_backend_only'
+ORDER BY tablename;
+```

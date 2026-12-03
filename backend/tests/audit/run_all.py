@@ -38,7 +38,8 @@ run([sys.executable, "tests/audit/rbac_runtime.py", "bootstrap"], BACKEND, env)
 run([sys.executable, "scripts/configure_storage.py"], BACKEND, env)
 run([sys.executable, "-m", "ruff", "check", "."], BACKEND, env)
 run([sys.executable, "-m", "mypy", "app", "scripts"], BACKEND, env)
-run([sys.executable, "-m", "pytest", "-q", "--tb=short"], BACKEND, env)
+run([sys.executable, "-m", "coverage", "run", "-m", "pytest", "-q", "--tb=short"], BACKEND, env)
+run([sys.executable, "-m", "coverage", "report"], BACKEND, env)
 run([sys.executable, "-m", "tests.audit.rbac_snapshot"], BACKEND, env)
 npm = shutil.which("npm.cmd") or "npm"
 for args in [

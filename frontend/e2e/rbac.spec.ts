@@ -57,8 +57,8 @@ test('R4.3 Stores Manager records inward/outward and has no job edit or audit',a
   storeRole=await json('POST','/roles',{name:`Stores Manager-${suffix}`,permission_ids:['stores.view','stores.create','stores.edit','jobs.view','attachments.view','attachments.create'].map(code=>permissions[code])});
   await uiUser(ap,stores,storeRole.id);storeUser=(await json('GET',`/users?q=${stores.email}`)).items[0];await login(mp,stores);
   const customer=await json('POST','/customers',{name:`RBAC customer-${suffix}`});const job=await json('POST','/jobs',{job_number:`RBAC-${suffix}`,customer_id:customer.id,po_value:100,tags:[]});const material=await json('POST','/materials',{name:`RBAC material-${suffix}`,unit_of_measure:'kg'});
-  await mp.goto('/stores');await mp.getByRole('button',{name:'Material inward',exact:true}).click();await mp.getByLabel('Material *',{exact:true}).selectOption(material.id);await mp.getByLabel('Received quantity *').fill('10');await mp.getByLabel('Accepted quantity *').fill('10');await mp.getByLabel('GRN number *').fill(`GRN-${suffix}`);await mp.getByRole('button',{name:/Record inward|Save inward|Receive material/i}).click();await expect(mp.getByRole('alert')).toContainText('recorded');
-  await mp.getByRole('button',{name:'Material issue',exact:true}).click();await mp.getByLabel('Job *',{exact:true}).selectOption(job.id);await mp.getByLabel('Material *',{exact:true}).selectOption(material.id);await mp.getByLabel('Quantity *',{exact:true}).fill('2');await mp.getByLabel('Received by *').fill('Audit production');await mp.getByRole('button',{name:'Issue material',exact:true}).click();await expect(mp.getByRole('alert')).toContainText('recorded');
+  await mp.goto('/stores');await mp.getByRole('button',{name:'Material inward',exact:true}).click();await mp.locator('label').filter({hasText:'Material *'}).getByRole('combobox').fill(material.name);await mp.getByRole('option',{name:material.name,exact:true}).click();await mp.getByLabel('Received quantity *').fill('10');await mp.getByLabel('Accepted quantity *').fill('10');await mp.getByLabel('GRN number *').fill(`GRN-${suffix}`);await mp.getByRole('button',{name:/Record inward|Save inward|Receive material/i}).click();await expect(mp.getByRole('alert')).toContainText('recorded');
+  await mp.getByRole('button',{name:'Material issue',exact:true}).click();await mp.locator('label').filter({hasText:'Job *'}).getByRole('combobox').fill(job.job_number);await mp.getByRole('option').filter({hasText:job.job_number}).click();await mp.locator('label').filter({hasText:'Material *'}).getByRole('combobox').fill(material.name);await mp.getByRole('option',{name:material.name,exact:true}).click();await mp.getByLabel('Quantity *',{exact:true}).fill('2');await mp.getByLabel('Received by *').fill('Audit production');await mp.getByRole('button',{name:'Issue material',exact:true}).click();await expect(mp.getByRole('alert')).toContainText('recorded');
   await mp.goto(`/jobs/${job.id}`);await expect(mp.getByRole('button',{name:'Edit',exact:true})).toHaveCount(0);await expect(mp.getByRole('tab',{name:'History'})).toHaveCount(0);await mp.goto('/audit');await expect(mp.getByText(/403/)).toBeVisible();await capture(mp,'R4-3-stores-restricted');
   expect((await call('PUT',`/jobs/${job.id}`,{customer_id:customer.id},tokens.get(stores.email))).status()).toBe(403);expect((await call('GET','/audit-logs',undefined,tokens.get(stores.email))).status()).toBe(403);
 });
@@ -114,4 +114,54 @@ test('R3 role UI matrix: menus, job tabs, action controls and direct forbidden r
   }
   await ap.goto(`/jobs/${job.id}`);await expect(ap.getByRole('tab',{name:'History',exact:true})).toBeVisible();observed.unshift({role:'Super Admin',menus:await ap.getByRole('complementary',{name:'Main navigation'}).getByRole('navigation').getByRole('link').allTextContents(),tabs:await ap.getByRole('tab').allTextContents(),actions:await ap.locator('main').getByRole('button').allTextContents()});
   writeFileSync(join(evidence,'ui-matrix.json'),JSON.stringify(observed,null,2));
+});
+
+
+test('CR2A A4 A5 A9 A12: history, clean plan edits, manual numbers, command search and print', async () => {
+  const errors:string[]=[];
+  ap.on('pageerror', error => errors.push(error.message));
+  const customer=await json('POST','/customers',{name:`CR2A customer ${suffix}`});
+  await ap.goto('/jobs/new');
+  await ap.getByRole('button',{name:'Continue',exact:true}).click();
+  await expect(ap.getByRole('alert')).toHaveText('Job Number is required');
+  const number=`CR2A-${suffix}/26-27`;
+  await ap.getByLabel('Job Number *',{exact:true}).fill(number);
+  await ap.getByRole('combobox',{name:'Customer',exact:true}).fill(customer.name);
+  await ap.getByRole('option',{name:customer.name,exact:true}).click();
+  for(let i=0;i<4;i++)await ap.getByRole('button',{name:'Continue',exact:true}).click();
+  await ap.getByRole('button',{name:'Create job',exact:true}).click();
+  await expect(ap).toHaveURL(/\/jobs\/[0-9a-f-]+$/);
+  await expect(ap.getByRole('dialog')).toHaveCount(0);
+  const job=(await json('GET',`/jobs?q=${encodeURIComponent(number)}`)).items[0];
+  expect(job.job_number).toBe(number);
+  const tag=await json('POST',`/jobs/${job.id}/tags`,{tag_number:'CR2A-TAG',quantity:1,item_rate:10});
+  await json('PUT',`/production/tags/${tag.id}/plan`,{status:'planned',manufacturing_days:0});
+  for(let i=0;i<11;i++)await json('POST',`/production/tags/${tag.id}/updates`,{update_date:`2026-12-${String(i+1).padStart(2,'0')}`,current_status:'in_production',progress_note:`CR2A update ${i+1}`});
+  await ap.goto('/production');
+  await ap.getByLabel('Search production jobs').fill(number);
+  await ap.getByRole('button').filter({hasText:number}).click();
+  await ap.getByRole('button',{name:'Tag CR2A-TAG',exact:true}).click();
+  await expect(ap.getByText('CR2A update 11',{exact:true})).toBeVisible();
+  const history=ap.locator('section').filter({has:ap.getByRole('heading',{name:'Update history',exact:true})});
+  await history.getByRole('button',{name:'Next',exact:true}).click();
+  await expect(ap.getByText('CR2A update 1',{exact:true})).toBeVisible();
+  await ap.getByLabel('Manufacturing days',{exact:true}).fill('2');
+  const saved=ap.waitForResponse(r=>r.url().endsWith(`/production/tags/${tag.id}/plan`)&&r.request().method()==='PUT');
+  await ap.getByRole('button',{name:'Save plan',exact:true}).click();
+  expect((await saved).ok()).toBeTruthy();
+  const plan=await json('GET',`/production/tags/${tag.id}/plan`);
+  expect(plan.manufacturing_days).toBe(2);expect(plan.planned_start_date).toBeNull();
+  await ap.keyboard.press('Control+k');
+  await ap.getByRole('combobox',{name:'Search jobs, tags, POs or modules'}).fill(number);
+  await ap.getByRole('option').filter({hasText:number}).click();
+  await expect(ap).toHaveURL(`/jobs/${job.id}`);
+  await ap.goto(`/jobs/${job.id}/print`);
+  await expect(ap.getByRole('heading',{name:number,exact:true})).toBeVisible();
+  await expect(ap.getByRole('heading',{name:'Commercial terms',exact:true})).toBeVisible();
+  await expect(ap.locator('aside')).toHaveCount(0);
+  await ap.emulateMedia({media:'print'});
+  await expect(ap.getByRole('button',{name:'Print summary',exact:true})).toBeHidden();
+  await ap.emulateMedia({media:'screen'});
+  expect(errors).toEqual([]);
+  expect(browserErrors).toEqual([]);
 });

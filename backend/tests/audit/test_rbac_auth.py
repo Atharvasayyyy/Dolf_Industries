@@ -258,7 +258,7 @@ def test_real_role_manager_cannot_touch_super_admin_or_create_privileged_staff(l
         == 403
     )
     choices = client.get("/api/v1/users/assignable-roles", headers=auth)
-    assert choices.status_code == 200 and all(not item["is_system"] for item in choices.json())
+    assert choices.status_code == 200 and all(not item["is_system"] for item in choices.json()["items"])
     assert (
         client.put(
             f"/api/v1/roles/{assigned['id']}",
