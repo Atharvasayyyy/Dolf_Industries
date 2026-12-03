@@ -38,3 +38,10 @@ Accounts filters are `q`, `customer_id`, `client` (display-name compatibility), 
 Ctrl/Cmd+K and the header button open the same permission-aware search dialog, retaining module shortcuts. `/jobs/:id/print` is an authenticated, `jobs.view`-guarded route outside the main layout. It uses the existing job-detail API and includes invoice sections only with `invoices.view`; print CSS removes controls and navigation chrome.
 
 The reported successful-save discard prompt did not reproduce at the CR2A baseline: commit b1cd418 already resets/marks saved state before navigation. Its actual Create Job regression remains passing, including after the manual-number requirement.
+
+
+## CR2A audited filtered exports
+
+Accounts downloads use `GET /exports/accounts` with the exact Accounts filters above, `fmt=csv|xlsx` and `report=jobs|invoices`. Both report types require `accounts.export` and append `ACCOUNTS_EXPORT` with structured filters, report type and row count. The browser saves the generated API file; it no longer assembles a local CSV from the current page.
+
+`GET /exports/stock-transactions` accepts `q`, `txn_type=inward|outward|adjustment`, `job_id`, `material_id`, `date_from` and `date_to` in addition to `fmt`. The same transaction query backs the Stores ledger and export. Date ranges are inclusive and reversed ranges reject with 422. `stores.export` is required and the `EXPORT` audit records the applied filters. The export centre exposes supported stock filters. Files retain the existing formula escaping, content-type checks and safe server filename handling.

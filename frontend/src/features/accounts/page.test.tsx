@@ -5,9 +5,10 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { AccountInvoice, AccountJob } from '../../lib/types';
 import AccountsPage from './page';
 
-const mocks = vi.hoisted(() => ({ api: vi.fn(), can: vi.fn() }));
+const mocks = vi.hoisted(() => ({ api: vi.fn(), can: vi.fn(), download:vi.fn() }));
 vi.mock('../../lib/api', () => ({ api: mocks.api }));
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: () => ({ can: mocks.can }) }));
+vi.mock('../exports/download',()=>({downloadApiFile:mocks.download}));
 const jobs: AccountJob[] = Array.from({length:25}, (_,index) => ({id:`job-${index}`,job_number:`JOB-${index+1}`,customer_name:index%2 ? 'Client B':'Client A',po_number:`PO-${index}`,po_value:'1000.00',payment_terms:null,invoiced_total:index===0?'250.00':'0.00',invoice_count:index===0?1:0,balance_not_invoiced:index===0?'750.00':'1000.00',status:index%2?'completed':'active',delivery_date:'2026-12-15'}));
 const invoices: AccountInvoice[] = [{id:'invoice-1',job_id:'job-0',invoice_number:'INV-1',invoice_date:'2026-12-01',amount:'250.00',job_number:'JOB-1',customer_name:'Client A',notes:'Payment against stage one'}];
 function respond(path:string) {
@@ -28,6 +29,18 @@ function renderPage() {
 }
 beforeEach(() => { mocks.api.mockReset().mockImplementation(respond); mocks.can.mockReset().mockImplementation((module:string,action='view') => module==='accounts'&&action==='view'); });
 afterEach(() => {cleanup(); clients.splice(0).forEach(client=>client.clear());});
+
+test('Accounts exports the server-filtered report instead of building a local CSV',async()=>{
+  mocks.can.mockImplementation((module:string)=>module==='accounts');
+  mocks.download.mockResolvedValue('accounts.csv');renderPage();
+  await screen.findByRole('heading',{name:'Workspace financial summary'});
+  fireEvent.change(screen.getByLabelText('Job status'),{target:{value:'active'}});
+  const button=screen.getByRole('button',{name:'Export filtered CSV'});
+  await waitFor(()=>expect(button).not.toBeDisabled());fireEvent.click(button);
+  expect(await screen.findByRole('status')).toHaveTextContent('Financial report download started');
+  expect(mocks.download).toHaveBeenCalledWith(expect.stringContaining('/exports/accounts?status=active'),'csv','accounts');
+  expect(mocks.download.mock.calls[0][0]).toContain('report=jobs');
+});
 
 test('Accounts viewer gets real summary values and read-only invoice details with notes', async () => {
   renderPage(); await screen.findByRole('heading',{name:'Workspace financial summary'});

@@ -1,6 +1,6 @@
 # ruff: noqa
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query
 from app.deps.auth import User
 from app.deps.db import DB
@@ -16,6 +16,7 @@ from app.utils.pagination import Params
 from app.schemas.admin import Page
 from app.services import accounts
 from app.services.accounts import AccountFilters
+from app.schemas.stock_filters import StockFilters
 
 router=APIRouter(tags=['phase3'])
 @router.get('/accounts/clients',response_model=Page[s.AccountClient],dependencies=[Depends(permit('accounts','view'))])
@@ -58,23 +59,28 @@ def search(db:DB,p:Params):
 def export_jobs(db:DB,user:User,fmt:ExportFormat='csv',q:str=Query('',max_length=200)):
     rows=readable_payload(svc.account_jobs(db,q),user);audit(db,'jobs',user.profile.id,'EXPORT',user.profile.id,after={'filters':q,'rows':len(rows)});return export_file(rows,fmt,'jobs',[key for key in s.AccountJob.model_fields if key not in forbidden_fields(user)])
 @router.get('/exports/accounts',dependencies=[Depends(permit('accounts','export'))])
-def export_accounts(db:DB,user:User,fmt:ExportFormat='csv',q:str=Query('',max_length=200)):
-    rows=[item.model_dump(mode='json') for item in svc.account_jobs(db,q)]
-    audit(db,'jobs',user.profile.id,'ACCOUNTS_EXPORT',user.profile.id,after={'filters':q,'rows':len(rows)})
-    return export_file(rows,fmt,'accounts',list(s.AccountJob.model_fields))
+def export_accounts(db:DB,user:User,filters:Annotated[AccountFilters,Query()],fmt:ExportFormat='csv',report:Literal['jobs','invoices']='jobs'):
+    model=s.AccountInvoice if report=='invoices' else s.AccountJob
+    query=accounts.invoices_query(filters) if report=='invoices' else accounts.jobs_query(filters)
+    rows=[model.model_validate(row._mapping).model_dump(mode='json') for row in db.execute(query)]
+    audit(db,'jobs',user.profile.id,'ACCOUNTS_EXPORT',user.profile.id,after={
+        'filters':filters.model_dump(mode='json',exclude_defaults=True,exclude_none=True),'report':report,'rows':len(rows)})
+    return export_file(rows,fmt,'accounts',list(model.model_fields))
 @router.get('/exports/invoices',dependencies=[Depends(permit('invoices','export'))])
 def export_invoices(db:DB,user:User,fmt:ExportFormat='csv',q:str=Query('',max_length=200)):
     rows=[x.model_dump(mode='json') for x in svc.account_invoices(db,q)];audit(db,'invoices',user.profile.id,'EXPORT',user.profile.id,after={'filters':q,'rows':len(rows)});return export_file(rows,fmt,'invoices',list(s.AccountInvoice.model_fields))
 @router.get('/exports/stock-transactions',dependencies=[Depends(permit('stores','export'))])
-def export_stock(db:DB,user:User,fmt:ExportFormat='csv'):
+def export_stock(db:DB,user:User,filters:Annotated[StockFilters,Query()],fmt:ExportFormat='csv'):
     from sqlalchemy import select
     from app.models.entities import Job
     from app.models.phase2 import Material, StockTransaction
     columns=['id','txn_type','material_id','material_name','unit_of_measure','job_id','job_number','txn_date','received_qty','accepted_qty','rejected_qty','issued_qty','adjustment_qty','issue_department','grn_number','reason']
     rows=[]
-    for txn,material,job in db.execute(select(StockTransaction,Material,Job).join(Material,Material.id==StockTransaction.material_id).outerjoin(Job,Job.id==StockTransaction.job_id).order_by(StockTransaction.txn_date.desc(),StockTransaction.id)):
+    from app.services.lists import transactions_query
+    query=transactions_query(**filters.model_dump()).with_only_columns(StockTransaction,Material,Job).order_by(StockTransaction.txn_date.desc(),StockTransaction.id)
+    for txn,material,job in db.execute(query):
         row={key:(str(getattr(txn,key)) if getattr(txn,key) is not None else '') for key in columns if hasattr(txn,key)}
         row.update(material_name=material.name,unit_of_measure=material.unit_of_measure,job_number=job.job_number if job else '')
         rows.append(row)
-    audit(db,'stock_transactions',user.profile.id,'EXPORT',user.profile.id,after={'rows':len(rows)})
+    audit(db,'stock_transactions',user.profile.id,'EXPORT',user.profile.id,after={'rows':len(rows),'filters':filters.model_dump(mode='json',exclude_none=True,exclude_defaults=True)})
     return export_file(rows,fmt,'stock-transactions',columns)

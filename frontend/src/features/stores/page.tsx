@@ -1,3 +1,6 @@
+import { StockFilterFields, emptyStockFilters, stockFilterParams, invalidStockDates } from './stock-filters';
+import { downloadApiFile } from '../exports/download';
+import { toast } from 'sonner';
 import { AsyncSearchSelect } from '../../components/async-search-select';
 import { Pagination } from '../../components/pagination';
 import { AttachmentPanel } from "../../components/attachment-panel";
@@ -67,19 +70,31 @@ export default function StoresPage() {
     adjustment_qty: "",
     reason: "",
   });
-  const [jobId, setJobId] = useState("");
+  const [ledgerFilters,setLedgerFilters]=useState(emptyStockFilters);
+  const jobId=ledgerFilters.job_id;
+  const ledgerParams=stockFilterParams(ledgerFilters).toString();
+  function setJobId(value:string){setLedgerFilters(old=>({...old,job_id:value}));setPage(1);}
   const [message, setMessage] = useState("");
   const [page,setPage]=useState(1);
   const [size,setSize]=useState(20);
+  const [exporting,setExporting]=useState(false);
+  async function exportLedger() {
+    if(exporting||!can('stores','export')||invalidStockDates(ledgerFilters))return;
+    setExporting(true);
+    try {await downloadApiFile(`/exports/stock-transactions?fmt=csv&q=${encodeURIComponent(search)}&${ledgerParams}`,'csv','stock-transactions');toast.success('Ledger export download started.');}
+    catch(error){toast.error(error instanceof Error?error.message:'Unable to export the ledger.');}
+    finally{setExporting(false);}
+  }
   const qc = useQueryClient();
   const stockPage = useQuery({placeholderData:keepPreviousData,
-    queryKey: ["stores-stock",page,size,search,jobId],
+    queryKey: ["stores-stock",page,size,search],
     queryFn: () => api<Page<StockBalance>>(`/stores/stock?page=${page}&page_size=${size}&q=${encodeURIComponent(search)}`),
   });
   const txPage = useQuery({placeholderData:keepPreviousData,
-    queryKey: ["stores-transactions",page,size,search,jobId],
+    queryKey: ["stores-transactions",page,size,search,ledgerParams],
+    enabled:!invalidStockDates(ledgerFilters),
     queryFn: () =>
-      api<Page<StockTransaction>>(`/stores/transactions?page=${page}&page_size=${size}&q=${encodeURIComponent(search)}${jobId?`&job_id=${jobId}`:''}`),
+      api<Page<StockTransaction>>(`/stores/transactions?page=${page}&page_size=${size}&q=${encodeURIComponent(search)}&${ledgerParams}`),
   });
   const stock={...stockPage,data:stockPage.data?.items};
   const tx={...txPage,data:txPage.data?.items};
@@ -528,6 +543,8 @@ export default function StoresPage() {
               onChange={(e) => {setSearch(e.target.value);setPage(1);}}
             />
           </div>
+          <StockFilterFields value={ledgerFilters} onChange={(key,value)=>{setLedgerFilters(old=>({...old,[key]:value}));setPage(1);}}/>
+          {can('stores','export')&&<Button variant="outline" className="mb-4" disabled={exporting||invalidStockDates(ledgerFilters)} onClick={()=>void exportLedger()}>{exporting?'Preparing file…':'Export filtered CSV'}</Button>}
           <TableScroll
             label="Stock ledger"
             loading={tx.isPending}

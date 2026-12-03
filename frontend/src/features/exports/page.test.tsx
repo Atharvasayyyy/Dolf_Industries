@@ -1,7 +1,9 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 ﻿import {
   cleanup,
   fireEvent,
-  render,
+  render as renderView,
   screen,
   waitFor,
 } from "@testing-library/react";
@@ -22,7 +24,9 @@ beforeEach(() => {
         module === "invoices" && action === "export",
     );
 });
-afterEach(cleanup);
+const clients:QueryClient[]=[];
+function render(node:ReactNode){const client=new QueryClient({defaultOptions:{queries:{retry:false}}});clients.push(client);return renderView(<QueryClientProvider client={client}>{node}</QueryClientProvider>);}
+afterEach(()=>{cleanup();clients.splice(0).forEach(client=>client.clear());});
 
 test("export-only user sees their permitted export and submits the corresponding filters and format", async () => {
   render(<Exports />);
@@ -63,7 +67,7 @@ test("view permissions do not grant export controls or trigger downloads", () =>
   expect(mocks.download).not.toHaveBeenCalled();
 });
 
-test("stock export has no unsupported filters and concurrent download buttons are disabled", async () => {
+test("stock export sends supported filters and concurrent download buttons are disabled", async () => {
   mocks.can.mockReturnValue(true);
   let finish!: (value: string) => void;
   mocks.download.mockImplementation(
@@ -86,7 +90,7 @@ test("stock export has no unsupported filters and concurrent download buttons ar
     screen.getByRole("button", { name: "Download invoices CSV" }),
   ).toBeDisabled();
   expect(screen.getByLabelText("File format")).toBeDisabled();
-  expect(mocks.download).toHaveBeenCalledWith(exportSources[2], "csv", "");
+  expect(mocks.download).toHaveBeenCalledWith(exportSources[2], "csv", "", {txn_type:'',material_id:'',job_id:'',date_from:'',date_to:''});
   finish("stock-transactions.csv");
   await waitFor(() =>
     expect(

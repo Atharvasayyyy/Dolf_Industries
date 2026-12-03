@@ -1,7 +1,7 @@
 import type { AccountInvoice, AccountJob } from '../../lib/types';
 
-export interface AccountFilters { search: string; client: string; status: string; deliveryFrom: string; deliveryTo: string; invoiceFrom: string; invoiceTo: string }
-export const emptyFilters: AccountFilters = { search: '', client: '', status: '', deliveryFrom: '', deliveryTo: '', invoiceFrom: '', invoiceTo: '' };
+export interface AccountFilters { search: string; client: string; status: string; deliveryFrom: string; deliveryTo: string; invoiceFrom: string; invoiceTo: string; invoiced:string }
+export const emptyFilters: AccountFilters = { search: '', client: '', status: '', deliveryFrom: '', deliveryTo: '', invoiceFrom: '', invoiceTo: '', invoiced:'' };
 
 // Decimal currency travels over the API as strings. Sum integer paise, not floats.
 export function paise(value: string | number): bigint {

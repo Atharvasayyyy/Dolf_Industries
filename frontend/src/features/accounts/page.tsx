@@ -1,3 +1,4 @@
+import { downloadApiFile } from '../exports/download';
 import { AsyncSearchSelect } from '../../components/async-search-select';
 import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -15,7 +16,7 @@ import { EmptyState } from '../../components/empty-state';
 import { TableScroll } from '../../components/table-scroll';
 import { Pagination } from '../../components/pagination';
 import { StatusBadge } from '../../components/status-badge';
-import { csvCell, emptyFilters, financialMoney as money, type AccountFilters } from './finance';
+import { emptyFilters, financialMoney as money, type AccountFilters } from './finance';
 
 type Tab = 'overview' | 'jobs' | 'invoices';
 export default function AccountsPage() {
@@ -25,7 +26,7 @@ export default function AccountsPage() {
   const [jobPage, setJobPage] = useState(1); const [invoicePage, setInvoicePage] = useState(1); const [deliveryPage, setDeliveryPage] = useState(1);
   const [size, setSize] = useState(20); const [selectedId, setSelectedId] = useState<string | null>(null);
   const params = new URLSearchParams();
-  const names = {search:'q',client:'customer_id',status:'status',deliveryFrom:'delivery_from',deliveryTo:'delivery_to',invoiceFrom:'invoice_from',invoiceTo:'invoice_to'};
+  const names = {search:'q',client:'customer_id',status:'status',deliveryFrom:'delivery_from',deliveryTo:'delivery_to',invoiceFrom:'invoice_from',invoiceTo:'invoice_to',invoiced:'invoiced'};
   for (const [key,value] of Object.entries(filters)) if(value)params.set(names[key as keyof typeof names],value);
   const suffix=params.toString();
   const jobs = useQuery({placeholderData:keepPreviousData,queryKey:['accounts-jobs',suffix,jobPage,size],queryFn:()=>api<Page<AccountJob>>(`/accounts/jobs?${suffix}&page=${jobPage}&page_size=${size}`)});
@@ -45,28 +46,34 @@ export default function AccountsPage() {
   const refreshing = jobs.isFetching || invoices.isFetching || summary.isFetching || filteredSummary.isFetching || deliveryQuery.isFetching;
   const filteredActive = Object.values(filters).some(Boolean);
   const invalidDates = filters.deliveryFrom && filters.deliveryTo && filters.deliveryFrom > filters.deliveryTo || filters.invoiceFrom && filters.invoiceTo && filters.invoiceFrom > filters.invoiceTo;
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
   const nextDelivery = summary.data?.next_delivery;
   function refresh() { void jobs.refetch(); void invoices.refetch(); void summary.refetch(); void filteredSummary.refetch(); void deliveryQuery.refetch(); }
   function resetPages() { setJobPage(1); setInvoicePage(1); setDeliveryPage(1); }
   function change<K extends keyof AccountFilters>(key: K, value: AccountFilters[K]) { setFilters(old => ({ ...old, [key]: value })); resetPages(); }
   function changeSize(value: number) { setSize(value); resetPages(); }
   function jobNumber(job: { id: string; job_number: string }) { return can('jobs') ? <Link className="text-link" to={`/jobs/${job.id}`}>{job.job_number}</Link> : <strong>{job.job_number}</strong>; }
-  function downloadReport() {
-    const rows: (string | number | null)[][] = tab === 'invoices'
-      ? [['Invoice number','Invoice date','Job number','Client','Amount (INR)','Notes'], ...filtered.invoices.map(invoice => [invoice.invoice_number,invoice.invoice_date,invoice.job_number,invoice.customer_name,invoice.amount,invoice.notes])]
-      : [['Job number','Client','PO number','PO value (INR)','Invoiced (INR)','Uninvoiced (INR)','Status','Delivery date'], ...filtered.jobs.map(job => [job.job_number,job.customer_name,job.po_number,job.po_value,job.invoiced_total,job.balance_not_invoiced,job.status,job.delivery_date])];
-    const blob = new Blob(['\ufeff' + rows.map(row => row.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `accounts-${tab === 'invoices' ? 'invoices' : 'jobs'}-${today}.csv`; link.click(); URL.revokeObjectURL(url);
+  const [exporting,setExporting]=useState(false);
+  const [exportNotice,setExportNotice]=useState('');
+  const [exportError,setExportError]=useState('');
+  async function downloadReport() {
+    if(exporting||!can('accounts','export'))return;
+    setExporting(true);setExportError('');setExportNotice('');
+    try {
+      const exportParams=new URLSearchParams(params);exportParams.set('fmt','csv');exportParams.set('report',tab==='invoices'?'invoices':'jobs');
+      await downloadApiFile(`/exports/accounts?${exportParams}`,'csv','accounts');
+      setExportNotice('Financial report download started.');
+    } catch(reason) {setExportError(reason instanceof Error?reason.message:'Unable to export financial records.');}
+    finally {setExporting(false);}
   }
   const canExport = can('accounts','export');
   const activeSelectedJob = selected;
   return <div className="accounts-workspace">
     <PageHeader title="Accounts" subtitle="Your orders, invoices and financial position at a glance.">
       <span className="soft-label">Read-only workspace</span>
-      {canExport && <Button variant="outline" disabled={pending || failures.length > 0 || !!invalidDates} onClick={downloadReport}><Download size={16}/>Export filtered CSV</Button>}
+      {canExport && <Button variant="outline" disabled={exporting || refreshing || pending || failures.length > 0 || !!invalidDates} onClick={()=>void downloadReport()}><Download size={16}/>Export filtered CSV</Button>}
       <Button variant="outline" disabled={refreshing} onClick={refresh}><RefreshCw size={16}/>{refreshing ? 'Refreshing...' : 'Refresh'}</Button>
     </PageHeader>
+    {exportError&&<p role="alert" className="notice mb-4">{exportError}</p>}{exportNotice&&<p role="status" className="muted mb-4">{exportNotice}</p>}
     <Tabs value={tab} onChange={setTab} items={[{ value: 'overview', label: 'Overview' }, { value: 'jobs', label: 'Job finances' }, { value: 'invoices', label: 'Invoices' }]} label="Accounts sections"/>
     {failures.length > 0 ? <div className="empty-state" role="alert"><h2>Unable to load complete financial data</h2><p>{[...new Set(failures.map(error => error.message))].join(' ')}</p><Button onClick={refresh}>Retry Accounts data</Button></div> : pending ? <div role="status" aria-label="Loading Accounts data" className="space-y-4"><div className="skeleton h-24 rounded-xl"/><div className="skeleton h-64 rounded-xl"/><span className="sr-only">Loading financial records...</span></div> : <>
       {tab === 'overview' && <section aria-label="Workspace financial totals" className="accounts-overview mb-5"><div className="card-title-row mb-4"><h2>Workspace financial summary</h2><span className="muted text-sm">All jobs and recorded invoices</span></div><div className="accounts-financial-grid">
@@ -82,6 +89,7 @@ export default function AccountsPage() {
       <section className="panel section-card mb-5 accounts-filters" aria-label="Accounts filters"><div className="card-title-row mb-4"><h2>Filter financial records</h2><div className="accounts-filter-actions"><span className="soft-label">{jobs.data?.total ?? 0} jobs / {invoices.data?.total ?? 0} invoices</span><Button variant="ghost" size="sm" disabled={!filteredActive} onClick={() => { setFilters(emptyFilters); resetPages(); }}>Clear filters</Button></div></div><div className="accounts-filter-grid">
         <label className="field"><span>Job / PO / invoice search</span><input type="search" value={filters.search} placeholder="Job, client, invoice or notes" onChange={event => change('search',event.target.value)}/></label>
         <label className="field"><span>Client</span><AsyncSearchSelect<{id:string;name:string}> path="/accounts/clients" label="Client" value={filters.client} initialLabel={filters.client} onChange={value=>change('client',value)} optionLabel={row=>row.name}/></label>
+        <label className="field"><span>Invoicing</span><select value={filters.invoiced} onChange={event=>change('invoiced',event.target.value)}><option value="">All jobs</option><option value="true">With invoices</option><option value="false">Not invoiced</option></select></label>
         <label className="field"><span>Job status</span><select value={filters.status} onChange={event => change('status',event.target.value)}><option value="">All statuses</option><option value="active">Active</option><option value="hold">On hold</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></label>
         <label className="field"><span>Delivery from</span><input type="date" value={filters.deliveryFrom} max={filters.deliveryTo || undefined} onChange={event => change('deliveryFrom',event.target.value)}/></label>
         <label className="field"><span>Delivery to</span><input type="date" value={filters.deliveryTo} min={filters.deliveryFrom || undefined} onChange={event => change('deliveryTo',event.target.value)}/></label>

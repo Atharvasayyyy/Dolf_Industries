@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import type { Page } from '../lib/types';
 
@@ -9,6 +9,7 @@ export function AsyncSearchSelect<T extends {id:string}>({path,value,onChange,la
   optionLabel:(record:T)=>string; initialLabel?:string; required?:boolean; disabled?:boolean;
 }) {
   const id=useId();
+  const client=useQueryClient();
   const [open,setOpen]=useState(false);
   const [search,setSearch]=useState('');
   const [querySearch,setQuerySearch]=useState('');
@@ -18,8 +19,8 @@ export function AsyncSearchSelect<T extends {id:string}>({path,value,onChange,la
   const query=useQuery({queryKey:['picker',path,querySearch],enabled:open,
     queryFn:()=>api<Page<T>>(`${path}${path.includes('?')?'&':'?'}q=${encodeURIComponent(querySearch)}&page_size=20`),staleTime:30_000});
   const options=search===querySearch?query.data?.items ?? []:[];
-  const selectedLabel=chosen.id===value?chosen.label:initialLabel;
-  function select(record:T) {setChosen({id:record.id,label:optionLabel(record)});onChange(record.id);setOpen(false);setSearch('');}
+  const selectedLabel=(chosen.id===value?chosen.label:'')||initialLabel||client.getQueryData<string>(['picker-label',path,value])||'';
+  function select(record:T) {client.setQueryData(['picker-label',path,record.id],optionLabel(record));setChosen({id:record.id,label:optionLabel(record)});onChange(record.id);setOpen(false);setSearch('');}
   return <div className="async-select" onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setOpen(false);}}>
     <div className="flex items-center gap-1">
       <input role="combobox" aria-label={label} aria-required={required} disabled={disabled}

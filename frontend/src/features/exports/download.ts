@@ -5,10 +5,16 @@ export async function downloadExport(
   source: ExportSource,
   format: ExportFormat,
   search = "",
+  filters:Record<string,string> = {},
 ) {
   const params = new URLSearchParams({ fmt: format });
   if (source.search && search.trim()) params.set("q", search.trim());
-  const response = await apiResponse(`/exports/${source.key}?${params}`);
+  if(source.key==='stock-transactions')for(const key of ['txn_type','job_id','material_id','date_from','date_to','q'])if(filters[key])params.set(key,filters[key]);
+  return downloadApiFile(`/exports/${source.key}?${params}`,format,source.key);
+}
+
+export async function downloadApiFile(path:string,format:ExportFormat,name:string) {
+  const response = await apiResponse(path);
   const contentType = response.headers
     .get("Content-Type")
     ?.split(";")[0]
@@ -25,7 +31,7 @@ export async function downloadExport(
   const blob = await response.blob();
   if (!blob.size)
     throw new Error("The server returned an empty download. Please try again.");
-  const fallback = `${source.key}.${format}`;
+  const fallback = `${name}.${format}`;
   const suggested = response.headers
     .get("Content-Disposition")
     ?.match(/filename="?([^";]+)"?/i)?.[1];

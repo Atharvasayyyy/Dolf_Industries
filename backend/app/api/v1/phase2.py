@@ -1,7 +1,9 @@
 # ruff: noqa
+from typing import Annotated
+from app.schemas.stock_filters import StockFilters
 from datetime import date
 from uuid import UUID, uuid4
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from app.deps.auth import User
 from app.deps.db import DB
 from app.deps.permissions import require_permission as permit
@@ -45,8 +47,8 @@ def store_outward(data:s.OutwardIn,db:DB,user:User):return svc.outward(db,data,u
 @router.post('/stores/adjustments',response_model=s.StockOut,status_code=201,dependencies=[Depends(permit('stores','create'))])
 def store_adjustment(data:s.AdjustmentIn,db:DB):return svc.adjustment(db,data)
 @router.get('/stores/transactions',response_model=Page[s.StockOut],dependencies=[Depends(permit('stores','view'))])
-def transactions(db:DB,p:Params,txn_type:str|None=None,job_id:UUID|None=None,material_id:UUID|None=None,date_from:date|None=None,date_to:date|None=None):
-    return lists.transactions(db,p,txn_type,job_id,material_id,date_from,date_to)
+def transactions(db:DB,p:Params,filters:Annotated[StockFilters, Query()]):
+    return lists.transactions(db,p,filters.txn_type,filters.job_id,filters.material_id,filters.date_from,filters.date_to)
 @router.get('/stores/stock',response_model=Page[s.BalanceOut],dependencies=[Depends(permit('stores','view'))])
 def stock(db:DB,p:Params):return lists.stock(db,p)
 @router.get('/jobs/{job_id}/materials',response_model=Page[s.StockOut],dependencies=[Depends(permit('stores','view'))])

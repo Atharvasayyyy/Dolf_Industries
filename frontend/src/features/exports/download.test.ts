@@ -78,6 +78,12 @@ test("preserves Excel bytes and does not send jobs or invoice filters to stock e
   expect(clicked[0].download).toBe("stock-transactions.xlsx");
 });
 
+test('stock exports forward only supported ledger filters',async()=>{
+  vi.mocked(apiResponse).mockResolvedValue(new Response('grn_number\r\nGRN-1',{headers:{'Content-Type':'text/csv'}}));
+  await downloadExport(exportSources[2],'csv','',{txn_type:'inward',material_id:'material-id',date_from:'2026-12-01',date_to:'2026-12-03',unrelated:'never'});
+  expect(apiResponse).toHaveBeenCalledWith('/exports/stock-transactions?fmt=csv&txn_type=inward&material_id=material-id&date_from=2026-12-01&date_to=2026-12-03');
+});
+
 test("never downloads error responses, HTML, or empty files", async () => {
   vi.mocked(apiResponse).mockRejectedValueOnce(new Error("Forbidden"));
   await expect(downloadExport(exportSources[0], "csv")).rejects.toThrow(

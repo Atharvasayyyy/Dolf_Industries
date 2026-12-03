@@ -1,3 +1,4 @@
+import { StockFilterFields, emptyStockFilters, invalidStockDates } from '../stores/stock-filters';
 ﻿import { useState } from "react";
 import { Download, FileSpreadsheet } from "lucide-react";
 import { PageHeader } from "../../components/page-header";
@@ -13,6 +14,7 @@ export default function Exports() {
     jobs: "",
     invoices: "",
   });
+  const [stockFilters,setStockFilters]=useState(emptyStockFilters);
   const [format, setFormat] = useState<ExportFormat>("csv");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -21,16 +23,14 @@ export default function Exports() {
     can(source.module, "export"),
   );
   async function run(source: (typeof exportSources)[number]) {
-    if (busy || !can(source.module, "export")) return;
+    if (busy || !can(source.module, "export") || source.key==='stock-transactions'&&invalidStockDates(stockFilters)) return;
     setBusy(source.key);
     setError("");
     setSuccess("");
     try {
-      const filename = await downloadExport(
-        source,
-        format,
-        search[source.key] ?? "",
-      );
+      const filename = source.key==='stock-transactions'
+        ? await downloadExport(source,format,search[source.key] ?? '',{...stockFilters})
+        : await downloadExport(source,format,search[source.key] ?? '');
       setSuccess(`${filename} download started. Check your browser downloads.`);
     } catch (reason) {
       setError(
@@ -114,13 +114,10 @@ export default function Exports() {
                     </small>
                   </label>
                 ) : (
-                  <p className="muted text-sm mb-4">
-                    Exports all stock transactions. The existing endpoint has no
-                    search or date filters.
-                  </p>
+                  <StockFilterFields label="Export" value={stockFilters} onChange={(key,value)=>{setStockFilters(old=>({...old,[key]:value}));setSuccess('');}}/>
                 )}
                 <Button
-                  disabled={!!busy}
+                  disabled={!!busy || source.key==='stock-transactions'&&invalidStockDates(stockFilters)}
                   onClick={() => void run(source)}
                   aria-label={`Download ${source.label.toLowerCase()} ${format.toUpperCase()}`}
                 >
