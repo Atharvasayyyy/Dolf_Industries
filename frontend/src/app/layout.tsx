@@ -1,6 +1,7 @@
+import { CommandPalette } from '../components/command-palette';
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, ArrowLeftToLine, ArrowRightFromLine, Bell, Boxes, Building2, ChevronRight, ClipboardCheck, Download, Factory, FileText, Gauge, HardHat, LogOut, Menu, Moon, PackageCheck, Search, Settings2, ShieldCheck, Sun, Users, X } from 'lucide-react';
+import { Activity, ArrowLeftToLine, ArrowRightFromLine, Bell, Boxes, Building2, ChevronRight, ClipboardCheck, Download, Factory, FileText, Gauge, HardHat, LogOut, Menu, Moon, PackageCheck, Settings2, ShieldCheck, Sun, Users, X } from 'lucide-react';
 import { BrandLogo } from '../components/brand-logo';
 import { useAuth } from '../hooks/useAuth';
 import { usePermissions } from '../hooks/usePermissions';
@@ -33,22 +34,14 @@ export default function Layout() {
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar') !== 'expanded');
   const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark');
-  const [search, setSearch] = useState(''); const [searchOpen, setSearchOpen] = useState(false);
-  const searchRef = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const visible = navigation.filter(n => canAccessNavigation(n,can));
-  const results = visible.filter(n => n.title.toLowerCase().includes(search.trim().toLowerCase()));
   const active = navigation.find(n => n.path === '/' ? location.pathname === '/' : location.pathname.startsWith(n.path));
   const detail = location.pathname.split('/').filter(Boolean).slice(1).map(part => part === 'new' ? 'New' : part === 'edit' ? 'Edit' : 'Details');
   const compact = collapsed && !open;
   useEffect(() => { document.documentElement.classList.toggle('dark', dark); localStorage.setItem('theme', dark ? 'dark' : 'light'); }, [dark]);
   useEffect(() => { localStorage.setItem('sidebar', collapsed ? 'collapsed' : 'expanded'); }, [collapsed]);
-  useEffect(() => {
-    const onPointer = (event: PointerEvent) => { if (!searchRef.current?.contains(event.target as Node)) setSearchOpen(false); };
-    document.addEventListener('pointerdown', onPointer);
-    return () => document.removeEventListener('pointerdown', onPointer);
-  }, []);
   useEffect(() => {
     if (!open) return;
     sidebarRef.current?.querySelector<HTMLAnchorElement>('a')?.focus();
@@ -65,7 +58,7 @@ export default function Layout() {
     document.addEventListener('keydown', onKey);
     return () => { document.body.style.overflow = previous; document.removeEventListener('keydown', onKey); };
   }, [open]);
-  function go(path: string) { setSearch(''); setSearchOpen(false); setOpen(false); navigate(path); }
+  function go(path: string) { setOpen(false); navigate(path); }
   return <div className={`app-shell ${collapsed ? 'sidebar-collapsed' : ''}`}>
     <a className="skip-link" href="#main">Skip to main content</a>
     {open && <button aria-label="Close navigation" className="sidebar-scrim" onClick={() => { setOpen(false); menuButton.current?.focus(); }}/>}
@@ -87,10 +80,7 @@ export default function Layout() {
       <header className="topbar">
         <div className="header-location"><Button ref={menuButton} variant="ghost" className="mobile-menu icon-button" aria-label="Open navigation" aria-expanded={open} onClick={() => setOpen(true)}><Menu/></Button><nav className="breadcrumbs" aria-label="Breadcrumb"><NavLink to="/">Workspace</NavLink><ChevronRight aria-hidden="true"/><span aria-current={detail.length ? undefined : 'page'}>{active?.title ?? label(location.pathname.split('/').at(-1) ?? '')}</span>{detail.map((part, i) => <span className="breadcrumb-detail" key={i}><ChevronRight aria-hidden="true"/><span aria-current={i === detail.length - 1 ? 'page' : undefined}>{part}</span></span>)}</nav></div>
         <div className="header-controls">
-          <div className="workspace-search" ref={searchRef}>
-            <form className="top-search" role="search" onSubmit={event => { event.preventDefault(); if (results[0]) go(results[0].path); }}><Search aria-hidden="true"/><input aria-label="Find a workspace module" placeholder="Find a module..." value={search} onFocus={() => setSearchOpen(true)} onChange={event => { setSearch(event.target.value); setSearchOpen(true); }} onKeyDown={event => { if (event.key === 'Escape') setSearchOpen(false); }} aria-expanded={searchOpen} aria-controls="workspace-search-results"/></form>
-            {searchOpen && <div className="search-results" id="workspace-search-results"><p className="section-kicker">Go to workspace</p>{results.map(n => <NavLink to={n.path} key={n.path} onClick={() => { setSearch(''); setSearchOpen(false); }}><n.icon aria-hidden="true"/>{n.title}</NavLink>)}{!results.length && <p className="muted">No matching modules.</p>}</div>}
-          </div>
+          <CommandPalette navigation={visible} onNavigate={()=>setOpen(false)}/>
           {can('dashboard') && <NavLink className="icon-button header-icon" to="/notifications" aria-label="Notifications" title="Notifications"><Bell/></NavLink>}
           <Button variant="ghost" className="icon-button header-icon" aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'} title={dark ? 'Light theme' : 'Dark theme'} onClick={() => setDark(!dark)}>{dark ? <Sun/> : <Moon/>}</Button>
           <details className="user-menu"><summary aria-label="User menu"><span className="avatar">{me?.name.slice(0, 2).toUpperCase()}</span></summary><div><NavLink to="/profile">My profile</NavLink><button onClick={() => void supabase?.auth.signOut()}><LogOut/>Sign out</button></div></details>

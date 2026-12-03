@@ -16,6 +16,7 @@ class AccountsSummary(S):
     total_jobs:int=0; invoice_count:int=0; active_jobs:int=0; completed_jobs:int=0; next_delivery:date|None=None
     matching_invoice_count:int=0; matching_invoice_value:Decimal=Decimal(0)
 class AccountClient(S): id:UUID; name:str
+class JobSearchHit(S): id:UUID; job_number:str; po_number:str|None; customer_name:str
 class MaterialConsumption(S): unit:str; quantity:Decimal
 class DashboardJob(AccountJob):
     customer_id:UUID; updated_at:datetime; dispatched_at:datetime|None; completed_at:datetime|None

@@ -29,3 +29,12 @@ Business collection routes return `{items,total,page,page_size,summary}`. `page`
 Use `q` for server-side lookup; slash identifiers are URL-encoded, never used as record paths. Record paths use UUIDs. Master pickers search the server; they no longer depend on the first 100 rows. Document and stage catalog selectors that require a complete finite context use the paginated all-rows helper rather than silently truncating at 100.
 
 Accounts filters are `q`, `customer_id`, `client` (display-name compatibility), `status`, `delivery_from`, `delivery_to`, `invoice_from`, `invoice_to`, `invoiced`, `job_id` and `scheduled`. Financial totals aggregate non-deleted invoices before joining jobs. `/accounts/summary` supplies global or filtered job counts, invoice counts/values, remaining values and next delivery. Invoice-date filtering selects matching jobs but their financial balances remain lifetime totals.
+
+
+## CR2A job search and print
+
+`GET /search?q=...&page=1&page_size=12` requires `jobs.view` and returns a Page of job identities. Search matches Job Number, non-deleted tag number and PO reference using EXISTS to avoid duplicate jobs. Slash text belongs in the encoded query; returned UUIDs are used for navigation.
+
+Ctrl/Cmd+K and the header button open the same permission-aware search dialog, retaining module shortcuts. `/jobs/:id/print` is an authenticated, `jobs.view`-guarded route outside the main layout. It uses the existing job-detail API and includes invoice sections only with `invoices.view`; print CSS removes controls and navigation chrome.
+
+The reported successful-save discard prompt did not reproduce at the CR2A baseline: commit b1cd418 already resets/marks saved state before navigation. Its actual Create Job regression remains passing, including after the manual-number requirement.

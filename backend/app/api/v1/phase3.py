@@ -42,8 +42,18 @@ def notifications(db:DB,user:User,p:Params,kind:str|None=None):
     summary={'all':len(rows),'delayed':sum(item.kind=='delayed' for item in rows),'due':sum(item.kind=='due' for item in rows)}
     rows=[item for item in rows if (not kind or item.kind==kind) and p.q.lower() in f'{item.job_number or ""} {item.customer_name or ""} {item.title} {item.message}'.lower()]
     return Page(items=rows[(p.page-1)*p.page_size:p.page*p.page_size],total=len(rows),page=p.page,page_size=p.page_size,summary=summary)
-@router.get('/search',dependencies=[Depends(permit('jobs','view'))])
-def search(q:str,db:DB):return [{'id':j.id,'job_number':j.job_number,'po_number':j.po_number} for j,_customer in svc._jobs(db,q)]
+@router.get('/search',response_model=Page[s.JobSearchHit],dependencies=[Depends(permit('jobs','view'))])
+def search(db:DB,p:Params):
+    from sqlalchemy import select,or_
+    from app.models.entities import Job,JobTag
+    from app.repositories.admin import paginate
+    from app.services.admin import jobs_out
+    needle=f'%{p.q}%'
+    stmt=select(Job).where(or_(Job.job_number.ilike(needle),Job.po_number.ilike(needle),
+        select(JobTag.id).where(JobTag.job_id==Job.id,~JobTag.is_deleted,JobTag.tag_number.ilike(needle)).exists()))
+    rows,total=paginate(db,stmt,Job,p,{'job_number'})
+    return Page(items=[s.JobSearchHit(id=row.id,job_number=row.job_number,po_number=row.po_number,customer_name=row.customer_name)
+        for row in jobs_out(db,rows)],total=total,page=p.page,page_size=p.page_size)
 @router.get('/exports/jobs',dependencies=[Depends(permit('jobs','export'))])
 def export_jobs(db:DB,user:User,fmt:ExportFormat='csv',q:str=Query('',max_length=200)):
     rows=readable_payload(svc.account_jobs(db,q),user);audit(db,'jobs',user.profile.id,'EXPORT',user.profile.id,after={'filters':q,'rows':len(rows)});return export_file(rows,fmt,'jobs',[key for key in s.AccountJob.model_fields if key not in forbidden_fields(user)])

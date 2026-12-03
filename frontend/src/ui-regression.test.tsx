@@ -5,17 +5,21 @@ import Layout from './app/layout';
 import { Tabs } from './components/tabs';
 import { FilterBar } from './components/data-table';
 import { TableScroll } from './components/table-scroll';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const permissions = vi.hoisted(() => ({ allowed: true, grants: null as string[] | null }));
 vi.mock('./hooks/useAuth', () => ({ useAuth: () => ({ me: { name: 'Test Operator', role: { name: 'Production' } } }) }));
 vi.mock('./hooks/usePermissions', () => ({ usePermissions: () => ({ can: (module:string,action='view') => permissions.allowed && (permissions.grants === null || permissions.grants.includes(`${module}.${action}`)) }) }));
 vi.mock('./lib/supabase', () => ({ supabase: null }));
+vi.mock('./lib/api',()=>({api:async()=>({items:[],total:0,page:1,page_size:12})}));
+const queryClients:QueryClient[]=[];
 
 function workspace() {
-  return render(<MemoryRouter initialEntries={['/jobs']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Routes><Route element={<Layout/>}><Route path="jobs" element={<h1>Order workspace</h1>}/><Route path="customers" element={<h1>Customer workspace</h1>}/></Route></Routes></MemoryRouter>);
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});queryClients.push(client);
+  return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/jobs']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Routes><Route element={<Layout/>}><Route path="jobs" element={<h1>Order workspace</h1>}/><Route path="customers" element={<h1>Customer workspace</h1>}/></Route></Routes></MemoryRouter></QueryClientProvider>);
 }
 beforeEach(() => { localStorage.clear(); document.documentElement.classList.remove('dark'); permissions.allowed = true; permissions.grants = null; });
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); queryClients.splice(0).forEach(client=>client.clear());vi.useRealTimers(); });
 
 describe('shared workspace interactions', () => {
   test('has one company logo, semantic navigation groups and no header branding', () => {
@@ -40,17 +44,17 @@ describe('shared workspace interactions', () => {
     expect(localStorage.getItem('theme')).toBe('light');
   });
   test('workspace search filters permitted modules and navigates to the selected result', () => {
-    workspace(); const search = screen.getByRole('textbox', { name: 'Find a workspace module' });
+    workspace();fireEvent.click(screen.getByRole('button',{name:'Search workspace (Ctrl+K)'})); const search = screen.getByRole('combobox');
     fireEvent.change(search, { target: { value: 'customer' } });
-    const results = document.getElementById('workspace-search-results')!;
-    expect(within(results).getAllByRole('link')).toHaveLength(1);
-    fireEvent.click(within(results).getByRole('link', { name: 'Customers' }));
+    const results = screen.getByRole('listbox',{name:'Search results'});
+    expect(within(results).getAllByRole('option')).toHaveLength(1);
+    fireEvent.click(within(results).getByRole('option', { name: /Customers/ }));
     expect(screen.getByRole('heading', { name: 'Customer workspace' })).toBeInTheDocument();
   });
   test('does not suggest modules that the current user cannot access', () => {
     permissions.allowed = false; workspace();
-    fireEvent.focus(screen.getByRole('textbox', { name: 'Find a workspace module' }));
-    expect(screen.getByText('No matching modules.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'Search workspace (Ctrl+K)'}));
+    expect(screen.getByText('No matching results.')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Administration' })).toBeNull();
   });
   test('mobile navigation closes on Escape', () => {
