@@ -28,10 +28,12 @@ describe('shared workspace interactions', () => {
     expect(within(screen.getByRole('banner')).queryByRole('img', { name: 'Dolf Industries' })).toBeNull();
     expect(screen.getByRole('group', { name: 'Administration' })).toContainElement(screen.getByRole('link', { name: 'Roles & permissions' }));
     expect(screen.getByRole('group', { name: 'Workspace' })).toContainElement(screen.getByRole('link', { name: 'Production' }));
-    expect(screen.getByRole('link', { name: 'Jobs' })).toHaveAttribute('title', 'Jobs');
+    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toHaveAttribute('aria-expanded', 'true');
   });
   test('persists the expanded sidebar preference and keeps a single logo', () => {
-    workspace(); fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
+    workspace(); fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(localStorage.getItem('sidebar')).toBe('collapsed');
+    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
     expect(localStorage.getItem('sidebar')).toBe('expanded');
     expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getAllByRole('img', { name: 'Dolf Industries' })).toHaveLength(1);
@@ -74,10 +76,10 @@ test('shared tabs support arrow key navigation and roving focus', () => {
 
 test('record search debounces the latest text and follows external search changes', () => {
   vi.useFakeTimers(); const search = vi.fn(); const view = render(<FilterBar search="" onSearch={search}/>);
-  fireEvent.change(screen.getByRole('textbox', { name: 'Search records' }), { target: { value: 'pump' } });
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search records' }), { target: { value: 'pump' } });
   act(() => { vi.advanceTimersByTime(300); }); expect(search).toHaveBeenLastCalledWith('pump');
   view.rerender(<FilterBar search="valve" onSearch={search}/>);
-  expect(screen.getByRole('textbox', { name: 'Search records' })).toHaveValue('valve');
+  expect(screen.getByRole('searchbox', { name: 'Search records' })).toHaveValue('valve');
 });
 
 test('table surfaces distinguish loading, empty, populated and failed data', () => {

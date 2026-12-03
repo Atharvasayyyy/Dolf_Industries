@@ -1,26 +1,19 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { OrderValues } from "./order-values";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowUpRight,
-  CalendarDays,
+  ClipboardList,
+  IndianRupee,
+  Factory,
+  CheckCircle2,
   ChevronDown,
   Plus,
   RefreshCw,
   SlidersHorizontal,
 } from "lucide-react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Pie, PieChart, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import { api } from "../../lib/api";
 import type {
   DashboardJob,
@@ -38,7 +31,12 @@ import { Pagination } from "../../components/pagination";
 import { StatusBadge } from "../../components/status-badge";
 import { MonthlyDeliveries } from "./monthly-deliveries";
 
-const colors = ["#df3543", "#e6b151", "#3f9d79", "#8590a4"];
+const statusColors: Record<string, string> = {
+  active: "#bb2033",
+  hold: "#a78442",
+  completed: "#4c7666",
+  cancelled: "#8793a0",
+};
 const labels: Record<string, string> = {
   all: "All matching jobs",
   recent: "Recently updated jobs",
@@ -68,17 +66,11 @@ const filterKeys = [
   "date_to",
 ] as const;
 const tooltipStyle = {
-  borderRadius: 12,
+  borderRadius: 6,
   border: "1px solid var(--line)",
   background: "var(--surface)",
   color: "var(--ink)",
 };
-const compact = (value: number) =>
-  Math.abs(value) >= 100000
-    ? `${(value / 100000).toFixed(1)}L`
-    : Math.abs(value) >= 1000
-      ? `${(value / 1000).toFixed(0)}k`
-      : String(value);
 function timestamp(value: string | null) {
   return value
     ? new Intl.DateTimeFormat("en-IN", {
@@ -151,16 +143,24 @@ export default function Dashboard() {
     selection: string,
     note?: string,
   ) {
+    const Icon =
+      selection === "orders_on_hand"
+        ? ClipboardList
+        : selection === "active"
+          ? Factory
+          : selection === "completed"
+            ? CheckCircle2
+            : IndianRupee;
     return (
       <Link
         to={href(selection)}
-        className={`kpi-card dashboard-metric ${selection === "orders_on_hand" ? "dashboard-metric-featured" : ""}`}
+        className={`kpi-card dashboard-metric ${selection === "all" ? "dashboard-metric-featured" : ""}`}
         aria-label={`${label}: ${value}`}
       >
         <span className="dashboard-metric-label">
           {label}
-          <span className="dashboard-card-arrow" aria-hidden="true">
-            <ArrowUpRight size={18} />
+          <span className="dashboard-metric-icon" aria-hidden="true">
+            <Icon size={18} />
           </span>
         </span>
         <strong>{value}</strong>
@@ -203,28 +203,24 @@ export default function Dashboard() {
   const invalidRange = Boolean(
     draft.date_from && draft.date_to && draft.date_from > draft.date_to,
   );
-  const productionColumns = can("production") && [
-    "in_production",
-    "planned",
-    "not_taken_up",
-    "production_finished",
-  ].includes(view);
+  const productionColumns =
+    can("production") &&
+    [
+      "in_production",
+      "planned",
+      "not_taken_up",
+      "production_finished",
+    ].includes(view);
   const performanceColumns = [
     "completed_last_month_dispatched",
     "completed_this_month",
     "completed",
   ].includes(view);
-  const values = d
-    ? [...d.all_jobs]
-        .sort((a, b) => Number(b.po_value) - Number(a.po_value))
-        .slice(0, 10)
-        .map((job) => ({ name: job.job_number, value: Number(job.po_value) }))
-    : [];
   return (
     <div className="management-dashboard">
       <PageHeader
         title="Management overview"
-        subtitle="A clear view of your orders, deliveries and shop floor."
+        subtitle="Order book, delivery priorities and production performance."
       >
         <Button
           variant="outline"
@@ -399,192 +395,252 @@ export default function Dashboard() {
         </div>
       ) : (
         <div className="dashboard-content">
-          <p className="dashboard-snapshot" role="status">
-            <span className="dashboard-live-dot" aria-hidden="true" />
-            Updated {timestamp(d.generated_at)} IST
-            <span className="dashboard-snapshot-note">
-              {" "}
-              · All figures reflect your filters
+          <div className="dashboard-report-bar">
+            <p className="dashboard-snapshot" role="status">
+              <span className="dashboard-live-dot" aria-hidden="true" />
+              Last refreshed {timestamp(d.generated_at)} IST
+            </p>
+            <div className="dashboard-report-facts">
+              <Link
+                to={href("all")}
+                aria-label={`Total orders: ${d.total_orders}`}
+              >
+                <strong>{d.total_orders}</strong> total orders
+              </Link>
+              <Link to={href("hold")} aria-label={`Jobs on hold: ${d.hold}`}>
+                <strong>{d.hold}</strong> on hold
+              </Link>
+              {can("jobs") && (
+                <Link to="/jobs">
+                  View jobs <ArrowUpRight size={13} />
+                </Link>
+              )}
+            </div>
+          </div>
+
+          <section className="dashboard-order-book" aria-label="Order summary">
+            <div className="dashboard-kpi-grid">
+              {metric(
+                "Total PO value",
+                money(d.total_po_value),
+                "all",
+                "Across all matching orders",
+              )}
+              {metric(
+                "Orders on hand",
+                d.orders_on_hand.count,
+                "orders_on_hand",
+                `${money(d.orders_on_hand.value)} pending`,
+              )}
+              {metric("Active jobs", d.active, "active")}
+              {metric("Completed jobs", d.completed, "completed")}
+            </div>
+            <p className="dashboard-footnote">
+              Orders on hand exclude completed, cancelled and dispatched jobs.
+            </p>
+          </section>
+          <div
+            className="dashboard-attention"
+            aria-label="Operational exceptions"
+          >
+            <strong>
+              {d.delayed || d.hold || d.unscheduled.count
+                ? "Needs attention"
+                : "Operations checks"}
+            </strong>
+            <span
+              className={
+                d.delayed
+                  ? "attention-item attention-overdue"
+                  : "attention-item"
+              }
+            >
+              <strong>{d.delayed}</strong> past delivery date
             </span>
-          </p>
-          <div className="dashboard-primary-grid">
-            <section aria-label="Order summary">
-              <div className="dashboard-kpi-grid">
-                {metric(
-                  "Orders on hand",
-                  d.orders_on_hand.count,
-                  "orders_on_hand",
-                  money(d.orders_on_hand.value),
-                )}
-                {metric("Total orders", d.total_orders, "all")}
-                {metric("Active jobs", d.active, "active")}
-                {metric("Completed jobs", d.completed, "completed")}
-              </div>
-              <div className="dashboard-secondary-metrics">
-                {metric("Total PO value", money(d.total_po_value), "all")}
-                {metric("Jobs on hold", d.hold, "hold")}
-              </div>
-              <p className="dashboard-footnote">
-                Orders on hand exclude completed, cancelled and dispatched jobs.
-              </p>
-            </section>
-            <MonthlyDeliveries months={d.due_by_month}/>
+            <Link className="attention-item" to={href("hold")}>
+              <strong>{d.hold}</strong> jobs on hold <ArrowUpRight size={13} />
+            </Link>
+            <Link className="attention-item" to={href("unscheduled")}>
+              <strong>{d.unscheduled.count}</strong> without delivery dates{" "}
+              <ArrowUpRight size={13} />
+            </Link>
           </div>
           <div className="dashboard-insights-grid">
-            <section
-              className="panel section-card"
-              aria-label="Delivery overview"
-            >
-              <div className="card-title-row mb-4">
-                <div>
-                  <span className="dashboard-eyebrow">
-                    Upcoming commitments
-                  </span>
-                  <h2>Delivery overview</h2>
-                </div>
-                <CalendarDays size={19} className="muted" aria-hidden="true" />
-              </div>
-              <div className="dashboard-delivery-list">
-                {sectionLink("due_this_month", d.due_this_month)}
-                {sectionLink("due_next_month", d.due_next_month)}
-                {sectionLink("due_after_next_month", d.due_after_next_month)}
-              </div>
-              <div className="dashboard-delivery-notes">
-                <Link className="text-link" to={href("overdue")}>
-                  {d.overdue.count} due before this month /{" "}
-                  {money(d.overdue.value)}
-                </Link>
-                <Link className="text-link" to={href("unscheduled")}>
-                  {d.unscheduled.count} without a delivery date /{" "}
-                  {money(d.unscheduled.value)}
-                </Link>
-                <span className="muted text-sm">
-                  {d.delayed} past their delivery date
-                </span>
-              </div>
-            </section>
-            <section className="chart-card min-w-0">
-              <div className="card-title-row mb-4">
-                <h2>Job status distribution</h2>
-                <span className="muted text-sm">{d.total_orders} jobs</span>
-              </div>
-              {d.total_orders ? (
-                <>
-                  <div className="dashboard-donut">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={d.status_distribution}
-                          dataKey="count"
-                          nameKey="status"
-                          innerRadius="60%"
-                          outerRadius="90%"
-                          stroke="none"
-                        >
-                          {d.status_distribution.map((item, i) => (
-                            <Cell key={item.status} fill={colors[i]} />
-                          ))}
-                        </Pie>
-                        <Tooltip contentStyle={tooltipStyle} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
-                  <div className="dashboard-status-legend">
-                    {d.status_distribution.map((item, i) => (
-                      <Link
-                        key={item.status}
-                        className="text-link"
-                        to={href(item.status)}
-                      >
-                        <span
-                          className="legend-dot inline-block mr-2"
-                          style={{ background: colors[i] }}
-                        />
-                        {item.status}: {item.count}
+            <OrderValues
+              jobs={d.all_jobs}
+              canOpenJobs={can("jobs")}
+              listHref={href("all")}
+            />
+            <div className="dashboard-planning-column">
+              <MonthlyDeliveries
+                months={d.due_by_month}
+                summary={
+                  <>
+                    <div className="dashboard-delivery-summary">
+                      {sectionLink("due_this_month", d.due_this_month)}
+                      {sectionLink("due_next_month", d.due_next_month)}
+                      {sectionLink(
+                        "due_after_next_month",
+                        d.due_after_next_month,
+                      )}
+                    </div>
+                    <div className="dashboard-delivery-notes">
+                      <Link className="text-link" to={href("overdue")}>
+                        {d.overdue.count} due before this month /{" "}
+                        {money(d.overdue.value)}
                       </Link>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <EmptyState
-                  title="No matching jobs"
-                  description="Adjust the filters or add jobs to see their status distribution."
-                />
-              )}
-            </section>
-          </div>
-          {can("production") && <section
-            className="dashboard-production"
-            aria-label="Production overview"
-          >
-            <div className="card-title-row mb-4">
-              <h2>Production overview</h2>
-              <span className="muted text-sm">
-                Each pending job appears once
-              </span>
-            </div>
-            <div className="grid lg:grid-cols-3 gap-5">
-              {(["not_taken_up", "planned", "in_production"] as const).map(
-                (key) => (
-                  <section
-                    key={key}
-                    className={`panel section-card dashboard-production-card production-${key}`}
-                  >
-                    <div className="card-title-row">
-                      <h3>{labels[key]}</h3>
-                      <Link
-                        className="text-link"
-                        to={href(key)}
-                        aria-label={`View ${labels[key]}`}
-                      >
-                        {d[key].count} jobs
+                      <Link className="text-link" to={href("unscheduled")}>
+                        {d.unscheduled.count} unscheduled /{" "}
+                        {money(d.unscheduled.value)}
                       </Link>
                     </div>
-                    <p className="font-semibold mt-3 mb-4">
-                      {money(d[key].value)}
-                    </p>
-                    {d[key].jobs.length ? (
-                      <ul className="space-y-3">
-                        {d[key].jobs.slice(0, 5).map((job) => (
-                          <li
-                            key={job.id}
-                            className="flex flex-wrap justify-between gap-2 text-sm"
+                  </>
+                }
+              />
+              <section className="chart-card min-w-0">
+                <div className="card-title-row mb-4">
+                  <h2>Job status distribution</h2>
+                  <span className="muted text-sm">{d.total_orders} jobs</span>
+                </div>
+                {d.total_orders ? (
+                  <div className="dashboard-status-mix">
+                    <div className="dashboard-status-donut">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={d.status_distribution}
+                            dataKey="count"
+                            nameKey="status"
+                            innerRadius="63%"
+                            outerRadius="92%"
+                            stroke="var(--surface)"
+                            strokeWidth={3}
+                            isAnimationActive={false}
                           >
-                            {jobLink(job)}
-                            <span className="muted break-words">
-                              {job.customer_name}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="muted text-sm">
-                        No matching jobs in this production state.
-                      </p>
-                    )}
-                    {d[key].count > 5 && (
-                      <Link
-                        className="text-link inline-block mt-4"
-                        to={href(key)}
-                      >
-                        View all {d[key].count} jobs
-                      </Link>
-                    )}
-                  </section>
-                ),
-              )}
+                            {d.status_distribution.map((item) => (
+                              <Cell
+                                key={item.status}
+                                fill={statusColors[item.status] ?? "#8793a0"}
+                              />
+                            ))}
+                          </Pie>
+                          <Tooltip contentStyle={tooltipStyle} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                      <div className="dashboard-donut-total" aria-hidden="true">
+                        <strong>{d.total_orders}</strong>
+                        <span>Jobs</span>
+                      </div>
+                    </div>
+                    <div className="dashboard-status-legend">
+                      {d.status_distribution.map((item) => (
+                        <Link
+                          key={item.status}
+                          to={href(item.status)}
+                          className="status-legend-row"
+                        >
+                          <span className="status-legend-name">
+                            <i
+                              style={{
+                                background:
+                                  statusColors[item.status] ?? "#8793a0",
+                              }}
+                            />
+                            {item.status.replaceAll("_", " ")}
+                          </span>
+                          <strong>{item.count}</strong>
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <EmptyState
+                    title="No matching jobs"
+                    description="Adjust the filters or add jobs to see their status distribution."
+                  />
+                )}
+              </section>
             </div>
-            {d.production_finished.count > 0 && (
-              <p className="muted text-sm mt-3">
-                <Link className="text-link" to={href("production_finished")}>
-                  {d.production_finished.count} jobs /{" "}
-                  {money(d.production_finished.value)} have finished production
-                  and await job closure.
-                </Link>
-              </p>
-            )}
-          </section>}
-            {can("production") && <section
+          </div>
+          {can("production") && (
+            <section
+              className="dashboard-production"
+              aria-label="Production overview"
+            >
+              <div className="card-title-row mb-4">
+                <h2>Production overview</h2>
+                <span className="muted text-sm">
+                  {can("production") && (
+                    <Link className="text-link" to="/production">
+                      Open production board <ArrowUpRight size={13} />
+                    </Link>
+                  )}
+                </span>
+              </div>
+              <div className="grid lg:grid-cols-3 gap-5">
+                {(["not_taken_up", "planned", "in_production"] as const).map(
+                  (key) => (
+                    <section
+                      key={key}
+                      className={`panel section-card dashboard-production-card production-${key}`}
+                    >
+                      <div className="card-title-row">
+                        <h3>{labels[key]}</h3>
+                        <Link
+                          className="text-link"
+                          to={href(key)}
+                          aria-label={`View ${labels[key]}`}
+                        >
+                          {d[key].count} jobs
+                        </Link>
+                      </div>
+                      <p className="font-semibold mt-3 mb-4">
+                        {money(d[key].value)}
+                      </p>
+                      {d[key].jobs.length ? (
+                        <ul className="space-y-3">
+                          {d[key].jobs.slice(0, 5).map((job) => (
+                            <li
+                              key={job.id}
+                              className="flex flex-wrap justify-between gap-2 text-sm"
+                            >
+                              {jobLink(job)}
+                              <span className="muted break-words">
+                                {job.customer_name}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="muted text-sm">
+                          No matching jobs in this production state.
+                        </p>
+                      )}
+                      {d[key].count > 5 && (
+                        <Link
+                          className="text-link inline-block mt-4"
+                          to={href(key)}
+                        >
+                          View all {d[key].count} jobs
+                        </Link>
+                      )}
+                    </section>
+                  ),
+                )}
+              </div>
+              {d.production_finished.count > 0 && (
+                <p className="muted text-sm mt-3">
+                  <Link className="text-link" to={href("production_finished")}>
+                    {d.production_finished.count} jobs /{" "}
+                    {money(d.production_finished.value)} have finished
+                    production and await job closure.
+                  </Link>
+                </p>
+              )}
+            </section>
+          )}
+          {can("production") && (
+            <section
               className="dashboard-performance"
               aria-label="Production performance"
             >
@@ -598,199 +654,160 @@ export default function Dashboard() {
                 {sectionLink("in_production", d.in_production)}
               </div>
               <p className="muted text-sm mt-3">
-                Completion months use recorded status transitions. Last month's
-                output requires both completion and dispatch in that month.{" "}
+                Monthly figures use recorded completion dates. Last month's
+                output includes jobs completed and dispatched in that month.{" "}
                 {d.completion_date_unknown > 0
                   ? `${d.completion_date_unknown} completed jobs have no recorded completion date and are excluded from monthly performance.`
                   : ""}
               </p>
-            </section>}
+            </section>
+          )}
           <div className="dashboard-bottom-grid">
-            <section className="chart-card min-w-0">
+            <section
+              className="panel section-card dashboard-records"
+              aria-label="Dashboard job records"
+              id="dashboard-records"
+            >
               <div className="card-title-row mb-4">
                 <div>
-                  <h2>Job-wise order values</h2>
+                  <h2 ref={heading} className="scroll-mt-24">
+                    {labels[view]}
+                  </h2>
                   <p className="muted text-sm">
-                    10 largest matching orders / INR
+                    {view === "recent"
+                      ? "10 most recently updated matching jobs"
+                      : "Matching records behind the selected dashboard figure"}
                   </p>
                 </div>
-                <Link className="text-link" to={href("all")}>
-                  View all jobs
-                </Link>
+                <label className="field">
+                  <span className="sr-only">Dashboard list</span>
+                  <select
+                    aria-label="Dashboard list"
+                    value={view}
+                    onChange={(e) => {
+                      const next = new URLSearchParams(filterString);
+                      next.set("view", e.target.value);
+                      setParams(next);
+                    }}
+                  >
+                    {Object.entries(labels).map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
-              {values.length ? (
-                <div className="h-64">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={values}>
-                      <CartesianGrid vertical={false} stroke="var(--line)" />
-                      <XAxis
-                        dataKey="name"
-                        tick={{ fontSize: 10, fill: "var(--muted)" }}
-                      />
-                      <YAxis
-                        width={55}
-                        tickFormatter={compact}
-                        tick={{ fontSize: 11, fill: "var(--muted)" }}
-                      />
-                      <Tooltip
-                        contentStyle={tooltipStyle}
-                        formatter={(value) => money(String(value))}
-                      />
-                      <Bar
-                        dataKey="value"
-                        name="PO value"
-                        fill={colors[0]}
-                        radius={[6, 6, 0, 0]}
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              ) : (
-                <EmptyState
-                  title="No order values to display"
-                  description="Matching jobs will appear here with their purchase order values."
-                />
-              )}
-            </section>
-          <section
-            className="panel section-card dashboard-records"
-            aria-label="Dashboard job records"
-            id="dashboard-records"
-          >
-            <div className="card-title-row mb-4">
-              <div>
-                <h2 ref={heading} className="scroll-mt-24">
-                  {labels[view]}
-                </h2>
-                <p className="muted text-sm">
-                  {view === "recent"
-                    ? "10 most recently updated matching jobs"
-                    : "Matching records behind the selected dashboard figure"}
-                </p>
-              </div>
-              <label className="field">
-                <span className="sr-only">Dashboard list</span>
-                <select
-                  aria-label="Dashboard list"
-                  value={view}
-                  onChange={(e) => {
-                    const next = new URLSearchParams(filterString);
-                    next.set("view", e.target.value);
-                    setParams(next);
-                  }}
-                >
-                  {Object.entries(labels).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <TableScroll label="Dashboard jobs">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Job number</th>
-                    <th scope="col">Client</th>
-                    <th scope="col">PO value</th>
-                    <th scope="col">Delivery date</th>
-                    <th scope="col">Job status</th>
-                    {productionColumns && (
-                      <>
-                        <th scope="col">Current stages</th>
-                        <th scope="col">Production progress</th>
-                        {can("stores") && <th scope="col">Material issued</th>}
-                        <th scope="col">Days since start</th>
-                      </>
-                    )}
-                    {performanceColumns && (
-                      <>
-                        <th scope="col">Completed at (IST)</th>
-                        <th scope="col">Dispatched at (IST)</th>
-                      </>
-                    )}
-                    {view === "recent" && <th scope="col">Updated at (IST)</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {paged.rows.map((job) => (
-                    <tr key={job.id}>
-                      <td>{jobLink(job)}</td>
-                      <td>{job.customer_name}</td>
-                      <td>{money(job.po_value)}</td>
-                      <td>{date(job.delivery_date)}</td>
-                      <td>
-                        <StatusBadge status={job.status} />
-                      </td>
+              <TableScroll label="Dashboard jobs">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Job number</th>
+                      <th scope="col">Client</th>
+                      <th scope="col">PO value</th>
+                      <th scope="col">Delivery date</th>
+                      <th scope="col">Job status</th>
                       {productionColumns && (
                         <>
-                          <td>
-                            {job.current_stages.join(", ") ||
-                              "No stage in progress"}
-                          </td>
-                          <td>
-                            {job.stages_total ? (
-                              <>
-                                <progress
-                                  aria-label={`${job.job_number} production progress`}
-                                  value={job.progress_percent}
-                                  max={100}
-                                  className="w-28 accent-red-600"
-                                />
-                                <span className="block text-sm">
-                                  {job.stages_done}/{job.stages_total} stages /{" "}
-                                  {job.progress_percent}%
-                                </span>
-                              </>
-                            ) : (
-                              "No stages recorded"
-                            )}
-                          </td>
-                          {can("stores") && <td>
-                            {job.material_consumption.length
-                              ? job.material_consumption.map((item) => (
-                                  <span className="block" key={item.unit}>
-                                    {item.quantity} {item.unit}
-                                  </span>
-                                ))
-                              : "No issues recorded"}
-                          </td>}
-                          <td>{job.days_since_started ?? "Not started"}</td>
+                          <th scope="col">Current stages</th>
+                          <th scope="col">Production progress</th>
+                          {can("stores") && (
+                            <th scope="col">Material issued</th>
+                          )}
+                          <th scope="col">Days since start</th>
                         </>
                       )}
                       {performanceColumns && (
                         <>
-                          <td>{timestamp(job.completed_at)}</td>
-                          <td>{timestamp(job.dispatched_at)}</td>
+                          <th scope="col">Completed at (IST)</th>
+                          <th scope="col">Dispatched at (IST)</th>
                         </>
                       )}
                       {view === "recent" && (
-                        <td>{timestamp(job.updated_at)}</td>
+                        <th scope="col">Updated at (IST)</th>
                       )}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableScroll>
-            {!rows.length && (
-              <EmptyState
-                title="No matching jobs in this list"
-                description="Choose another dashboard list or adjust the filters."
+                  </thead>
+                  <tbody>
+                    {paged.rows.map((job) => (
+                      <tr key={job.id}>
+                        <td>{jobLink(job)}</td>
+                        <td>{job.customer_name}</td>
+                        <td>{money(job.po_value)}</td>
+                        <td>{date(job.delivery_date)}</td>
+                        <td>
+                          <StatusBadge status={job.status} />
+                        </td>
+                        {productionColumns && (
+                          <>
+                            <td>
+                              {job.current_stages.join(", ") ||
+                                "No stage in progress"}
+                            </td>
+                            <td>
+                              {job.stages_total ? (
+                                <>
+                                  <progress
+                                    aria-label={`${job.job_number} production progress`}
+                                    value={job.progress_percent}
+                                    max={100}
+                                    className="w-28 accent-red-600"
+                                  />
+                                  <span className="block text-sm">
+                                    {job.stages_done}/{job.stages_total} stages
+                                    / {job.progress_percent}%
+                                  </span>
+                                </>
+                              ) : (
+                                "No stages recorded"
+                              )}
+                            </td>
+                            {can("stores") && (
+                              <td>
+                                {job.material_consumption.length
+                                  ? job.material_consumption.map((item) => (
+                                      <span className="block" key={item.unit}>
+                                        {item.quantity} {item.unit}
+                                      </span>
+                                    ))
+                                  : "No issues recorded"}
+                              </td>
+                            )}
+                            <td>{job.days_since_started ?? "Not started"}</td>
+                          </>
+                        )}
+                        {performanceColumns && (
+                          <>
+                            <td>{timestamp(job.completed_at)}</td>
+                            <td>{timestamp(job.dispatched_at)}</td>
+                          </>
+                        )}
+                        {view === "recent" && (
+                          <td>{timestamp(job.updated_at)}</td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableScroll>
+              {!rows.length && (
+                <EmptyState
+                  title="No matching jobs in this list"
+                  description="Choose another dashboard list or adjust the filters."
+                />
+              )}
+              <Pagination
+                label="Dashboard jobs"
+                total={rows.length}
+                page={page}
+                size={size}
+                onPage={setPage}
+                onSize={(value) => {
+                  setSize(value);
+                  setPage(1);
+                }}
               />
-            )}
-            <Pagination
-              label="Dashboard jobs"
-              total={rows.length}
-              page={page}
-              size={size}
-              onPage={setPage}
-              onSize={(value) => {
-                setSize(value);
-                setPage(1);
-              }}
-            />
-          </section>
+            </section>
           </div>
         </div>
       )}

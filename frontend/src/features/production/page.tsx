@@ -1,3 +1,5 @@
+import { StatusBadge } from '../../components/status-badge';
+import { FilterBar } from '../../components/data-table';
 import { Pagination } from '../../components/pagination';
 import { usePermissions } from "../../hooks/usePermissions";
 import { AttachmentPanel } from "../../components/attachment-panel";
@@ -55,6 +57,8 @@ export default function ProductionPage() {
     inspection_status: "",
   });
   const [message, setMessage] = useState("");
+  const [savingPlan, setSavingPlan] = useState(false);
+  const [savingUpdate, setSavingUpdate] = useState(false);
   const [historyPage, setHistoryPage] = useState(1);
   const [page,setPage]=useState(1);
   const [size,setSize]=useState(20);
@@ -78,6 +82,7 @@ export default function ProductionPage() {
   const selected = detail.data?.items.find((x) => x.id === selectedTag);
   const planQ = useQuery({
     queryKey: ["production-plan", selectedTag],
+    refetchOnWindowFocus: false,
     queryFn: () =>
       api<ProductionPlan | null>(`/production/tags/${selectedTag}/plan`),
     enabled: !!selectedTag,
@@ -131,7 +136,8 @@ export default function ProductionPage() {
     setPlan(blankPlan);
   }
   async function savePlan() {
-    if (!selectedTag) return;
+    if (!selectedTag || savingPlan) return;
+    setSavingPlan(true);
     setMessage("");
     try {
       const days = Number(plan.manufacturing_days || 0);
@@ -162,10 +168,11 @@ export default function ProductionPage() {
       await qc.invalidateQueries({ queryKey: ["production-rollups"] });
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Unable to save plan");
-    }
+    } finally { setSavingPlan(false); }
   }
   async function submitUpdate() {
-    if (!selectedTag) return;
+    if (!selectedTag || savingUpdate) return;
+    setSavingUpdate(true);
     setMessage("");
     try {
       await send(`/production/tags/${selectedTag}/updates`, "POST", {
@@ -184,7 +191,7 @@ export default function ProductionPage() {
       setMessage(
         e instanceof Error ? e.message : "Unable to save daily update",
       );
-    }
+    } finally { setSavingUpdate(false); }
   }
   async function updateStage(stage: ProductionStage, status: string) {
     try {
@@ -239,10 +246,11 @@ export default function ProductionPage() {
           onSelect: () => {setBoard(status);setPage(1);},
         }))}
       />
+      {message && <p role="alert" className="workflow-feedback">{message}</p>}
       <div className="module-split operational-workspace">
         <div className="panel section-card">
-          <div className="flex justify-between">
-            <h2>Planning board</h2><input aria-label="Search production jobs" placeholder="Search job or client" value={search} onChange={event=>{setSearch(event.target.value);setPage(1);}}/>
+          <div className="card-title-row"><h2>Planning board</h2><span className="muted text-sm">{rollupsPage.isPending ? "Loading jobs..." : `${rollupsPage.data?.total ?? 0} jobs`}</span></div>
+          <FilterBar search={search} onSearch={value=>{setSearch(value);setPage(1);}} searchLabel="Search production jobs" placeholder="Search Job Number or client">
             <select
               aria-label="Production board status"
               value={board}
@@ -254,7 +262,7 @@ export default function ProductionPage() {
               <option value="in_production">In production</option>
               <option value="completed">Completed</option>
             </select>
-          </div>
+          </FilterBar>
           <div className="space-y-3 mt-4">
             {rollups.isPending && (
               <div
@@ -293,7 +301,7 @@ export default function ProductionPage() {
                   <strong>
                     {r.job_number ?? jobMap.get(r.job_id)?.job_number ?? r.job_id.slice(0, 8)}
                   </strong>
-                  <span className="badge">{r.status.replaceAll("_", " ")}</span>
+                  <StatusBadge status={r.status}/>
                 </div>
                 <p className="muted text-sm mt-1">
                   {r.customer_name ?? jobMap.get(r.job_id)?.customer_name ?? "Unknown client"} ·{" "}
@@ -312,6 +320,7 @@ export default function ProductionPage() {
               />
             )}
           </div>
+          <Pagination total={rollupsPage.data?.total ?? 0} page={page} size={size} busy={rollupsPage.isFetching} onPage={setPage} onSize={value=>{setSize(value);setPage(1);}} label="Production jobs"/>
         </div>
         <div className="panel section-card">
           {!selectedJob && (
@@ -397,6 +406,8 @@ export default function ProductionPage() {
                   </div>}
                   inspections={inspectionsQ.data ?? []}
                   materials={materialsQ.data ?? []}
+                  savingPlan={savingPlan}
+                  savingUpdate={savingUpdate}
                   onSavePlan={() => void savePlan()}
                   onUpdate={() => void submitUpdate()}
                   onStage={updateStage}
@@ -415,12 +426,8 @@ export default function ProductionPage() {
           )}
         </div>
       </div>
-      <Pagination total={rollupsPage.data?.total ?? 0} page={page} size={size} onPage={setPage} onSize={value=>{setSize(value);setPage(1);}} label="Production jobs"/>
-      {message && (
-        <p role="alert" className="notice mt-4">
-          {message}
-        </p>
-      )}
+
+
     </>
   );
 }
@@ -439,6 +446,8 @@ function TagWorkspace({
   inspections,
   materials,
   onSavePlan,
+  savingPlan,
+  savingUpdate,
   onUpdate,
   onStage,
 }: {
@@ -463,6 +472,8 @@ function TagWorkspace({
   historyControls: React.ReactNode;
   inspections: Inspection[];
   materials: StockTransaction[];
+  savingPlan: boolean;
+  savingUpdate: boolean;
   onSavePlan: () => void;
   onUpdate: () => void;
   onStage: (stage: ProductionStage, status: string) => void;
@@ -470,7 +481,7 @@ function TagWorkspace({
   const { can } = usePermissions();
   return (
     <div className="mt-5 space-y-6">
-      <fieldset disabled={!can("production","edit")}>
+      <fieldset disabled={!can("production","edit") || savingPlan}>
         <h3>Planning · Tag {tag.tag_number}</h3>
         <div className="form-grid mt-3">
           <label className="flex gap-2 items-center">
@@ -549,10 +560,10 @@ function TagWorkspace({
         <Button
           className="mt-3"
           onClick={onSavePlan}
-          disabled={planQ.isPending}
+          disabled={planQ.isPending || savingPlan}
         >
           <Save size={15} />
-          Save plan
+          {savingPlan ? "Saving plan..." : "Save plan"}
         </Button>
       </fieldset>
       <section>
@@ -665,9 +676,9 @@ function TagWorkspace({
             </label>
           )}
         </div>
-        <Button className="mt-3" onClick={onUpdate}>
+        <Button className="mt-3" disabled={savingUpdate} onClick={onUpdate}>
           <Send size={15} />
-          Save daily update
+          {savingUpdate ? "Saving update..." : "Save daily update"}
         </Button>
       </section>}
       {can("stores") && <section>

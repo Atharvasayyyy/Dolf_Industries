@@ -1,4 +1,4 @@
-﻿import { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CalendarClock, Package, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -185,9 +185,8 @@ export default function Notifications() {
               </label>
             </div>
             <p className="muted text-sm mb-5">
-              Job alerts use the existing overdue and next-seven-day rules.
-              Read/unread tracking is not supported by the current API. For job
-              alerts, the created date reflects the source job's last update.
+              Alerts cover overdue jobs and deliveries due within seven days.
+              Refresh to check for changes. Read/unread tracking is not supported.
             </p>
             <div className="space-y-4">
               {paged.rows.map((item) => {

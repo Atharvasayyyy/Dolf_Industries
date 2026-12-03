@@ -1,4 +1,5 @@
-﻿import { supabase } from "./supabase";
+import { publicSupabaseUrl } from './service-urls';
+import { supabase } from "./supabase";
 import { parseError } from "./api";
 export const MAX_DOCUMENT_SIZE = 20 * 1024 * 1024;
 export const documentTypes: Record<string, string> = {
@@ -106,7 +107,7 @@ export function uploadDocument(
   return attempt(true);
 }
 export async function saveDocument(url: string, filename: string) {
-  const response = await fetch(url, {
+  const response = await fetch(publicSupabaseUrl(url), {
     credentials: "omit",
     referrerPolicy: "no-referrer",
   });

@@ -1,7 +1,8 @@
 import { CommandPalette } from '../components/command-palette';
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, ArrowLeftToLine, ArrowRightFromLine, Bell, Boxes, Building2, ChevronRight, ClipboardCheck, Download, Factory, FileText, Gauge, HardHat, LogOut, Menu, Moon, PackageCheck, Settings2, ShieldCheck, Sun, Users, X } from 'lucide-react';
+import { Activity, ArrowLeftToLine, ArrowRightFromLine, Bell, Boxes, Building2, ChevronRight, ClipboardCheck, Download, Factory, FileText, Gauge, LogOut, Menu, Moon, PackageCheck, Settings2, ShieldCheck, Sun, Users, X } from 'lucide-react';
+import { JobHelmetIcon } from '../components/job-helmet-icon';
 import { BrandLogo } from '../components/brand-logo';
 import { useAuth } from '../hooks/useAuth';
 import { usePermissions } from '../hooks/usePermissions';
@@ -12,7 +13,7 @@ import { canAccessNavigation } from '../lib/export-access';
 
 export const navigation = [
   { path: '/', title: 'Overview', module: 'dashboard', icon: Gauge },
-  { path: '/jobs', title: 'Jobs', module: 'jobs', icon: HardHat },
+  { path: '/jobs', title: 'Jobs', module: 'jobs', icon: JobHelmetIcon },
   { path: '/customers', title: 'Customers', module: 'customers', icon: Building2 },
   { path: '/invoices', title: 'Invoices', module: 'invoices', icon: FileText },
   { path: '/procurement', title: 'Procurement', module: 'procurement', icon: PackageCheck },
@@ -32,7 +33,7 @@ export default function Layout() {
   const { me } = useAuth(); const { can } = usePermissions();
   const location = useLocation(); const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar') !== 'expanded');
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar') === 'collapsed');
   const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark');
   const menuButton = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);

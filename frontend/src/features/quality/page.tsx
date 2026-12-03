@@ -1,3 +1,5 @@
+import { StatusBadge } from '../../components/status-badge';
+import { FilterBar } from '../../components/data-table';
 import { Pagination } from '../../components/pagination';
 import type { Page } from '../../lib/types';
 import { usePermissions } from "../../hooks/usePermissions";
@@ -36,7 +38,7 @@ const blank = {
 
 export default function QualityPage() {
   const { can } = usePermissions();
-  const [selected, setSelected] = useState<QualityRow | null>(null);
+  const [selectedRecord, setSelected] = useState<QualityRow | null>(null);
   const [documentInspection, setDocumentInspection] = useState("");
   const [form, setForm] = useState(blank);
   const [message, setMessage] = useState("");
@@ -50,13 +52,15 @@ export default function QualityPage() {
   });
   const rows={...rowsPage,data:rowsPage.data?.items};
   const data = rows.data ?? [];
+  const selected = data.find(row => row.tag.id === selectedRecord?.tag.id) ?? selectedRecord;
+  const [busy, setBusy] = useState<"inspection" | "clearance" | null>(null);
   const pending=Number(rowsPage.data?.summary?.pending ?? 0);
   const raised=Number(rowsPage.data?.summary?.raised ?? 0);
   const completed=Number(rowsPage.data?.summary?.completed ?? 0);
   const awaiting=Number(rowsPage.data?.summary?.awaiting ?? 0);
   const cleared=Number(rowsPage.data?.summary?.cleared ?? 0);
   async function saveInspection() {
-    if (!selected) return;
+    if (!selected || busy) return;
     setMessage("");
     if (!form.call_raised_date || !form.inspection_type)
       return setMessage("Inspection type and call-raised date are required.");
@@ -64,30 +68,34 @@ export default function QualityPage() {
       return setMessage(
         "Call-completed date is required for a completed result.",
       );
+    setBusy("inspection");
     try {
-      await send(`/quality/tags/${selected.tag.id}/inspections`, "POST", {
+      const created = await send<Inspection>(`/quality/tags/${selected.tag.id}/inspections`, "POST", {
         ...form,
         call_done_date: form.call_done_date || null,
       });
+      setSelected(current => current?.tag.id === selected.tag.id ? {...current, inspections:[...current.inspections, created]} : current);
       setMessage("Inspection saved.");
       setForm(blank);
       await qc.invalidateQueries({ queryKey: ["quality-dashboard"] });
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Unable to save inspection");
-    }
+    } finally { setBusy(null); }
   }
   async function approve() {
-    if (!selected) return;
+    if (!selected || busy) return;
     setMessage("");
+    setBusy("clearance");
     try {
-      await send(`/quality/tags/${selected.tag.id}/clearance`, "POST");
+      const clearance = await send<Clearance>(`/quality/tags/${selected.tag.id}/clearance`, "POST");
+      setSelected(current => current?.tag.id === selected.tag.id ? {...current, clearance} : current);
       setMessage("Final clearance approved.");
       await qc.invalidateQueries({ queryKey: ["quality-dashboard"] });
     } catch (e) {
       setMessage(
         e instanceof Error ? e.message : "Unable to approve clearance",
       );
-    }
+    } finally { setBusy(null); }
   }
   const inspections = selected?.inspections ?? [];
   const finalPassed = inspections.some(
@@ -110,7 +118,6 @@ export default function QualityPage() {
           Refresh
         </Button>
       </PageHeader>
-      <label className="field mb-4"><span>Search quality jobs</span><input value={search} onChange={event=>{setSearch(event.target.value);setPage(1);}} placeholder="Job, tag or client"/></label>
       <WorkspaceSummary
         label="Quality summary"
         loading={rows.isPending}
@@ -146,7 +153,7 @@ export default function QualityPage() {
         ]}
       />
       {message && (
-        <p role="alert" className="notice mb-4">
+        <p role="alert" className="workflow-feedback">
           {message}
         </p>
       )}
@@ -155,9 +162,10 @@ export default function QualityPage() {
           <div className="flex justify-between">
             <h2>Job-wise quality status</h2>
             <span className="muted text-sm">
-              {rows.isPending ? "Loading…" : `${data.length} tags`}
+              {rows.isPending ? "Loading…" : `${rowsPage.data?.total ?? 0} tags`}
             </span>
           </div>
+          <FilterBar search={search} onSearch={value=>{setSearch(value);setPage(1);}} searchLabel="Search quality jobs" placeholder="Search Job Number, tag or client"/>
           <div className="space-y-2 mt-4">
             {rows.isPending && (
               <div
@@ -194,15 +202,8 @@ export default function QualityPage() {
                   <strong>
                     {x.job.job_number} · Tag {x.tag.tag_number}
                   </strong>
-                  <span className="badge">
-                    {x.clearance?.cleared
-                      ? "Cleared"
-                      : x.inspections.some((i) => i.result === "pending")
-                        ? "Pending"
-                        : x.inspections.length
-                          ? "Completed"
-                          : "Not called"}
-                  </span>
+                  <StatusBadge status={x.clearance?.cleared ? "cleared" : x.inspections.some(inspection => inspection.result === "pending") ? "pending" : x.inspections.length ? "completed" : "not_called"}/>
+
                 </div>
                 <p className="muted text-sm mt-1">
                   {x.job.customer_name} · {x.inspections.length} inspection
@@ -217,6 +218,7 @@ export default function QualityPage() {
               />
             )}
           </div>
+          <Pagination total={rowsPage.data?.total ?? 0} page={page} size={size} busy={rowsPage.isFetching} onPage={setPage} onSize={value=>{setSize(value);setPage(1);}} label="Quality records"/>
         </div>
         <div className="panel section-card">
           {!selected ? (
@@ -366,8 +368,8 @@ export default function QualityPage() {
                     />
                   </label>
                 </div>
-                <Button className="mt-3" onClick={() => void saveInspection()}>
-                  Save inspection
+                <Button className="mt-3" disabled={!!busy} onClick={() => void saveInspection()}>
+                  {busy === "inspection" ? "Saving..." : "Save inspection"}
                 </Button>
               </section>}
               <section className="panel section-card mt-5">
@@ -386,10 +388,10 @@ export default function QualityPage() {
                 ) : (
                   <Button
                     className="mt-3"
-                    disabled={!finalPassed || !can("quality","approve")} title={!can("quality","approve") ? "Quality approval permission required" : undefined}
+                    disabled={!!busy || !finalPassed || !can("quality","approve")} title={!can("quality","approve") ? "Quality approval permission required" : undefined}
                     onClick={() => void approve()}
                   >
-                    Approve final clearance
+                    {busy === "clearance" ? "Approving..." : "Approve final clearance"}
                   </Button>
                 )}
               </section>
@@ -397,7 +399,7 @@ export default function QualityPage() {
           )}
         </div>
       </div>
-      <Pagination total={rowsPage.data?.total ?? 0} page={page} size={size} onPage={setPage} onSize={value=>{setSize(value);setPage(1);}} label="Quality records"/>
+
     </>
   );
 }

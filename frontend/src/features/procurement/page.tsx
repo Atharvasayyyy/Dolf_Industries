@@ -1,3 +1,4 @@
+import { FilterBar } from '../../components/data-table';
 import { AsyncSearchSelect } from '../../components/async-search-select';
 import { Pagination } from '../../components/pagination';
 import { usePermissions } from "../../hooks/usePermissions";
@@ -8,7 +9,7 @@ import { TableScroll } from "../../components/table-scroll";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Search, Pencil, Eye, Trash2 } from "lucide-react";
+import { Plus, Pencil, Eye, Trash2 } from "lucide-react";
 import { api, send } from "../../lib/api";
 import type { Job, Material, PurchaseOrder, Supplier, Page } from "../../lib/types";
 import { money, date } from "../../lib/format";
@@ -174,7 +175,7 @@ export default function ProcurementPage() {
       </PageHeader>
       <Tabs
         value={tab}
-        onChange={value => {setTab(value as Tab);setPage(1);setSearch('');}}
+        onChange={value => {setTab(value as Tab);setSearch("");setPage(1);}}
         items={[
           { value: "overview", label: "Overview" },
           { value: "suppliers", label: "Suppliers" },
@@ -184,16 +185,8 @@ export default function ProcurementPage() {
         label="Procurement sections"
       />
       {tab !== "overview" && (
-        <div className="mb-4 relative max-w-md">
-          <Search size={16} className="absolute left-3 top-3 muted" />
-          <input
-            className="w-full pl-9"
-            aria-label={`Search ${tab}`}
-            placeholder={`Search ${tab}`}
-            value={search}
-            onChange={(e) => {setSearch(e.target.value);setPage(1);}}
-          />
-        </div>
+        <FilterBar search={search} onSearch={value=>{setSearch(value);setPage(1);}} searchLabel={`Search ${tab}`} placeholder={tab === "orders" ? "Search PO, supplier or Job Number" : tab === "suppliers" ? "Search supplier name, phone or email" : "Search material, specification or make"}/>
+
       )}
       {tab === "overview" && (
         <div className="space-y-5">

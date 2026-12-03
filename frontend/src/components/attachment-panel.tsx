@@ -1,3 +1,4 @@
+import { publicSupabaseUrl } from '../lib/service-urls';
 import { Pagination } from './pagination';
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -142,7 +143,7 @@ export function AttachmentPanel({
       const result = await api<{ signed_url: string; expires_in: number }>(
         `/attachments/${item.id}/download${asPreview ? "?preview=true" : ""}`,
       );
-      if (asPreview) setPreview({ file: item, url: result.signed_url });
+      if (asPreview) setPreview({ file: item, url: publicSupabaseUrl(result.signed_url) });
       else {
         await saveDocument(result.signed_url, item.file_name);
         setNotice(`${item.file_name} download started.`);

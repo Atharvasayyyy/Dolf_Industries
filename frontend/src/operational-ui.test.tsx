@@ -188,3 +188,19 @@ test("production cards filter the existing planning board and job selection pres
   expect(screen.getByRole("button", { name: /DOLF-001/ })).toHaveAttribute("aria-pressed", "true");
   expect(mocks.send).not.toHaveBeenCalled();
 });
+
+
+test('Quality shows the saved inspection and clearance without reselecting the tag and prevents duplicate saves',async()=>{
+ const initial={job:{id:'quality-job',job_number:'DOLF-QA',customer_name:'Customer'},tag:{id:'quality-tag',tag_number:'TAG-QA'},inspections:[],clearance:null};
+ const inspection={id:'inspection-1',job_tag_id:'quality-tag',inspection_type:'final',call_raised_date:'2026-12-03',call_done_date:'2026-12-03',result:'passed',inspected_by:'QA Operator',remarks:''};
+ const cleared={job_tag_id:'quality-tag',cleared:true,cleared_at:'2026-12-03T10:00:00Z'};
+ let row:unknown=initial;let finish:(value:unknown)=>void=()=>{};
+ mocks.api.mockImplementation(async(path:string)=>path.startsWith('/quality/jobs')?{items:[row],total:1,page:1,page_size:20,summary:{}}:{items:[],total:0,page:1,page_size:20});
+ mocks.send.mockImplementation((path:string)=>path.endsWith('/clearance')?(row={...initial,inspections:[inspection],clearance:cleared},Promise.resolve(cleared)):new Promise(resolve=>{finish=resolve;}));
+ open(<Quality/>);fireEvent.click(await screen.findByRole('button',{name:/DOLF-QA/}));
+ fireEvent.change(screen.getByLabelText('Inspection type *'),{target:{value:'final'}});fireEvent.change(screen.getByLabelText('Call completed date'),{target:{value:'2026-12-03'}});fireEvent.change(screen.getByLabelText('Result'),{target:{value:'passed'}});
+ fireEvent.click(screen.getByRole('button',{name:'Save inspection'}));expect(screen.getByRole('button',{name:'Saving...'})).toBeDisabled();expect(mocks.send).toHaveBeenCalledOnce();
+ row={...initial,inspections:[inspection]};finish(inspection);
+ expect(await screen.findByText('QA Operator')).toBeInTheDocument();await waitFor(()=>expect(screen.getByRole('button',{name:'Approve final clearance'})).toBeEnabled());
+ fireEvent.click(screen.getByRole('button',{name:'Approve final clearance'}));expect(await screen.findByText(/Cleared on/)).toBeInTheDocument();
+});

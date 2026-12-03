@@ -1,3 +1,4 @@
+import { FilterBar } from '../../components/data-table';
 import { StockFilterFields, emptyStockFilters, stockFilterParams, invalidStockDates } from './stock-filters';
 import { downloadApiFile } from '../exports/download';
 import { toast } from 'sonner';
@@ -15,7 +16,6 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   RefreshCw,
-  Search,
 } from "lucide-react";
 import { api, send } from "../../lib/api";
 import type {
@@ -212,7 +212,7 @@ export default function StoresPage() {
       </PageHeader>
       <Tabs
         value={tab}
-        onChange={value => {setTab(value as Tab);setPage(1);}}
+        onChange={value => {setTab(value as Tab);setSearch("");setPage(1);}}
         items={[
           { value: "overview", label: "Overview" },
           { value: "inward", label: "Inward" },
@@ -533,16 +533,8 @@ export default function StoresPage() {
       )}
       {tab === "ledger" && (
         <div className="panel section-card">
-          <div className="relative max-w-md mb-4">
-            <Search size={16} className="absolute left-3 top-3 muted" />
-            <input
-              className="w-full pl-9"
-              aria-label="Search material, job or GRN"
-              placeholder="Search material, job or GRN"
-              value={search}
-              onChange={(e) => {setSearch(e.target.value);setPage(1);}}
-            />
-          </div>
+          <FilterBar search={search} onSearch={value=>{setSearch(value);setPage(1);}} searchLabel="Search material, job or GRN" placeholder="Search material, Job Number or GRN"/>
+
           <StockFilterFields value={ledgerFilters} onChange={(key,value)=>{setLedgerFilters(old=>({...old,[key]:value}));setPage(1);}}/>
           {can('stores','export')&&<Button variant="outline" className="mb-4" disabled={exporting||invalidStockDates(ledgerFilters)} onClick={()=>void exportLedger()}>{exporting?'Preparing file…':'Export filtered CSV'}</Button>}
           <TableScroll
