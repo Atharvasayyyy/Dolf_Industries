@@ -186,6 +186,13 @@ def management_snapshot(
                 stages_done=done,
                 stages_total=len(job_stages),
                 progress_percent=round(done * 100 / len(job_stages)) if job_stages else 0,
+                production_blockers=[
+                    label for label, field in (
+                        ("Drawings pending", "drawing_available"),
+                        ("Materials pending", "all_materials_available"),
+                    )
+                    if any(p and p.status != "completed" and not getattr(p, field) for p in job_plans)
+                ],
             )
         )
     pending = [
@@ -235,6 +242,12 @@ def management_snapshot(
         active=sum(row.status == "active" for row in rows),
         hold=sum(row.status == "hold" for row in rows),
         delayed=sum(row.delivery_date is not None and row.delivery_date < today for row in pending),
+        delayed_jobs=section(
+            sorted(
+                [row for row in pending if row.delivery_date and row.delivery_date < today],
+                key=lambda row: (row.delivery_date, row.job_number, str(row.id)),
+            )
+        ),
         orders_on_hand=section(pending),
         due_this_month=section(due(first, next_month)),
         due_next_month=section(due(next_month, after_next)),

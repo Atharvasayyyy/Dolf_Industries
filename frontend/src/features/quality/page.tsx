@@ -16,7 +16,7 @@ import type {
   Job,
   Tag,
 } from "../../lib/types";
-import { date } from "../../lib/format";
+import { date, businessDate } from "../../lib/format";
 import { PageHeader } from "../../components/page-header";
 import { Button } from "../../components/ui/button";
 import { WorkspaceSummary } from "../../components/workspace-summary";
@@ -29,7 +29,7 @@ type QualityRow = {
 };
 const blank = {
   inspection_type: "in_process",
-  call_raised_date: new Date().toISOString().slice(0, 10),
+  call_raised_date: businessDate(),
   call_done_date: "",
   result: "pending",
   remarks: "",
@@ -40,7 +40,7 @@ export default function QualityPage() {
   const { can } = usePermissions();
   const [selectedRecord, setSelected] = useState<QualityRow | null>(null);
   const [documentInspection, setDocumentInspection] = useState("");
-  const [form, setForm] = useState(blank);
+  const [form, setForm] = useState(() => ({ ...blank, call_raised_date: businessDate() }));
   const [message, setMessage] = useState("");
   const [page,setPage]=useState(1);
   const [size,setSize]=useState(20);
@@ -76,7 +76,7 @@ export default function QualityPage() {
       });
       setSelected(current => current?.tag.id === selected.tag.id ? {...current, inspections:[...current.inspections, created]} : current);
       setMessage("Inspection saved.");
-      setForm(blank);
+      setForm({ ...blank, call_raised_date: businessDate() });
       await qc.invalidateQueries({ queryKey: ["quality-dashboard"] });
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Unable to save inspection");
@@ -194,7 +194,7 @@ export default function QualityPage() {
                 className={`w-full text-left p-4 rounded border ${selected?.tag.id === x.tag.id ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)]"}`}
                 onClick={() => {
                   setSelected(x);
-                  setForm(blank);
+                  setForm({ ...blank, call_raised_date: businessDate() });
                   setDocumentInspection("");
                 }}
               >

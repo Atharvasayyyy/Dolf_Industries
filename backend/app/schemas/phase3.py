@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import TypedDict
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class StatusBucket(TypedDict):
@@ -117,6 +117,7 @@ class DashboardJob(AccountJob):
     stages_done: int
     stages_total: int
     progress_percent: int
+    production_blockers: list[str] = Field(default_factory=list)
 
 
 class ManagementSection(S):
@@ -133,6 +134,9 @@ class ManagementDashboard(S):
     active: int
     hold: int
     delayed: int
+    delayed_jobs: ManagementSection = Field(
+        default_factory=lambda: ManagementSection(count=0, value=Decimal(0), jobs=[])
+    )
     orders_on_hand: ManagementSection
     due_this_month: ManagementSection
     due_next_month: ManagementSection

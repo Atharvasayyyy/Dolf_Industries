@@ -2,7 +2,7 @@ services:
   backend:
     build: ../backend
     env_file: ../backend/.env
-    command: ["sh", "-c", "alembic upgrade head && gunicorn app.main:app -k uvicorn.workers.UvicornWorker --workers 2 --bind 0.0.0.0:8000"]
+    command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --workers 2 --host 0.0.0.0 --port 8000"]
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')"]
@@ -16,8 +16,9 @@ services:
     build:
       context: ../frontend
       args:
-        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
-        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY}
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:?Set VITE_SUPABASE_URL in frontend/.env}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:?Set VITE_SUPABASE_ANON_KEY in frontend/.env}
+        VITE_API_URL: /api/v1
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost/health"]
@@ -26,8 +27,10 @@ services:
       retries: 3
     mem_limit: 256m
     logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
-    ports: ["5173:80"]
-    depends_on: [backend]
+    ports: ["127.0.0.1:5173:80"]
+    depends_on:
+      backend:
+        condition: service_healthy
   caddy:
     image: caddy:2-alpine
     profiles: [production]

@@ -419,3 +419,16 @@ def test_management_api_permissions_validation_and_serialization(db, admin, fact
             assert client.get("/api/v1/dashboards/production").status_code == 403
     finally:
         app.dependency_overrides.clear()
+
+
+def test_production_rollup_preserves_separate_material_units(db, factory):
+    from app.services.lists import production_jobs
+    from app.utils.pagination import ListParams
+
+    prefix, _, jobs, _ = factory
+    result = production_jobs(db, ListParams(page=1, page_size=20, sort="job_number:asc", q=prefix))
+    row = next(row for row in result.items if row.job_id == jobs["running"].id)
+    assert row.material_consumed is None  # Unlike units must never be summed.
+    assert {item.unit: item.quantity for item in row.material_consumption} == {
+        "kg": Decimal("7"), "nos": Decimal("3")
+    }

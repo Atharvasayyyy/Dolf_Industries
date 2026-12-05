@@ -96,8 +96,8 @@ def material_update(uid: UUID, data: s.MaterialIn, db: DB) -> Material:
     response_model=Page[s.POOut],
     dependencies=[Depends(permit("procurement", "view"))],
 )
-def purchase_orders(db: DB, p: Params) -> Page[s.POOut]:
-    return lists.purchase_orders(db, p)
+def purchase_orders(db: DB, p: Params, expected_only: bool = False) -> Page[s.POOut]:
+    return lists.purchase_orders(db, p, expected_only=expected_only)
 
 
 @router.post(

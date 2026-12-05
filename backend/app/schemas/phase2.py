@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.phase3 import MaterialConsumption
+
 
 class S(BaseModel):
     model_config = ConfigDict(from_attributes=True, str_strip_whitespace=True, extra="forbid")
@@ -61,6 +63,8 @@ class POItemOut(POItemIn):
     received_qty: Decimal = Decimal(0)
     pending_qty: Decimal = Decimal(0)
     total_amount: Decimal = Decimal(0)
+    material_name: str | None = None
+    unit_of_measure: str | None = None
 
 
 class POIn(S):
@@ -256,6 +260,7 @@ class ProductionRollup(S):
     status: str
     current_stage: str | None
     material_consumed: Decimal | None
+    material_consumption: list[MaterialConsumption] = Field(default_factory=list)
     days_since_started: int | None
 
 

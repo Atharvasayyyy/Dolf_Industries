@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import {
   cleanup,
   fireEvent,
@@ -24,9 +24,20 @@ beforeEach(() => {
         module === "invoices" && action === "export",
     );
 });
-const clients:QueryClient[]=[];
-function render(node:ReactNode){const client=new QueryClient({defaultOptions:{queries:{retry:false}}});clients.push(client);return renderView(<QueryClientProvider client={client}>{node}</QueryClientProvider>);}
-afterEach(()=>{cleanup();clients.splice(0).forEach(client=>client.clear());});
+const clients: QueryClient[] = [];
+function render(node: ReactNode) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  clients.push(client);
+  return renderView(
+    <QueryClientProvider client={client}>{node}</QueryClientProvider>,
+  );
+}
+afterEach(() => {
+  cleanup();
+  clients.splice(0).forEach((client) => client.clear());
+});
 
 test("export-only user sees their permitted export and submits the corresponding filters and format", async () => {
   render(<Exports />);
@@ -77,24 +88,35 @@ test("stock export sends supported filters and concurrent download buttons are d
       }),
   );
   render(<Exports />);
-  expect(screen.getAllByRole("searchbox")).toHaveLength(3);
-  expect(screen.getByLabelText('Accounts search')).toBeInTheDocument();
+  expect(screen.getAllByRole("searchbox")).toHaveLength(1);
+  expect(
+    screen.getByRole("button", { name: "Select accounts report" }),
+  ).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Jobs search"), {
     target: { value: "JOB-1" },
   });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Select stock transactions report" }),
+  );
   fireEvent.click(
     screen.getByRole("button", { name: "Download stock transactions CSV" }),
   );
   expect(screen.getByRole("status")).toHaveTextContent("Preparing your export");
   expect(
-    screen.getByRole("button", { name: "Download invoices CSV" }),
+    screen.getByRole("button", { name: "Select invoices report" }),
   ).toBeDisabled();
   expect(screen.getByLabelText("File format")).toBeDisabled();
-  expect(mocks.download).toHaveBeenCalledWith(exportSources[2], "csv", "", {txn_type:'',material_id:'',job_id:'',date_from:'',date_to:''});
+  expect(mocks.download).toHaveBeenCalledWith(exportSources[2], "csv", "", {
+    txn_type: "",
+    material_id: "",
+    job_id: "",
+    date_from: "",
+    date_to: "",
+  });
   finish("stock-transactions.csv");
   await waitFor(() =>
     expect(
-      screen.getByRole("button", { name: "Download invoices CSV" }),
+      screen.getByRole("button", { name: "Select invoices report" }),
     ).not.toBeDisabled(),
   );
 });
@@ -119,4 +141,74 @@ test("failed download reports the API error and can be retried", async () => {
     await screen.findByText(/invoices[.]csv download started/),
   ).toBeInTheDocument();
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("switching reports preserves independent filters and clearing only resets the current report", async () => {
+  mocks.can.mockReturnValue(true);
+  render(<Exports />);
+  fireEvent.change(screen.getByLabelText("Jobs search"), {
+    target: { value: "JOB-42" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Select invoices report" }),
+  );
+  fireEvent.change(screen.getByLabelText("Invoices search"), {
+    target: { value: "INV-21" },
+  });
+  expect(screen.queryByLabelText("Jobs search")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Select jobs report" }));
+  expect(screen.getByLabelText("Jobs search")).toHaveValue("JOB-42");
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(screen.getByLabelText("Jobs search")).toHaveValue("");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Select invoices report" }),
+  );
+  expect(screen.getByLabelText("Invoices search")).toHaveValue("INV-21");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Download invoices CSV" }),
+  );
+  await screen.findByText(/invoices[.]csv download started/);
+  expect(mocks.download).toHaveBeenCalledWith(
+    exportSources[1],
+    "csv",
+    "INV-21",
+  );
+});
+
+test("stock date validation blocks downloads until corrected and submits the chosen filters", async () => {
+  mocks.can.mockReturnValue(true);
+  render(<Exports />);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Select stock transactions report" }),
+  );
+  fireEvent.change(screen.getByLabelText("Export transaction type"), {
+    target: { value: "outward" },
+  });
+  fireEvent.change(screen.getByLabelText("Export from date"), {
+    target: { value: "2026-12-04" },
+  });
+  fireEvent.change(screen.getByLabelText("Export to date"), {
+    target: { value: "2026-12-01" },
+  });
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "From date must be on or before to date",
+  );
+  expect(
+    screen.getByRole("button", { name: "Download stock transactions CSV" }),
+  ).toBeDisabled();
+  expect(mocks.download).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Export to date"), {
+    target: { value: "2026-12-05" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Download stock transactions CSV" }),
+  );
+  await screen.findByText(/invoices[.]csv download started/);
+  expect(mocks.download).toHaveBeenCalledWith(exportSources[2], "csv", "", {
+    txn_type: "outward",
+    material_id: "",
+    job_id: "",
+    date_from: "2026-12-04",
+    date_to: "2026-12-05",
+  });
 });

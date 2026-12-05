@@ -110,12 +110,15 @@ def po_outputs(db: Session, orders: list[PurchaseOrder]) -> list[s.POOut]:
         )
     }
     lines = defaultdict(list)
-    for line in db.scalars(
-        select(PurchaseOrderItem)
+    material_details = {}
+    for line, material in db.execute(
+        select(PurchaseOrderItem, Material)
+        .outerjoin(Material, Material.id == PurchaseOrderItem.material_id)
         .where(PurchaseOrderItem.purchase_order_id.in_(ids))
         .order_by(PurchaseOrderItem.created_at, PurchaseOrderItem.id)
     ):
         lines[line.purchase_order_id].append(line)
+        material_details[line.id] = material
     remaining = {
         (po, material): qty
         for po, material, qty in db.execute(
@@ -140,6 +143,8 @@ def po_outputs(db: Session, orders: list[PurchaseOrder]) -> list[s.POOut]:
             items.append(
                 s.POItemOut.model_validate(line).model_copy(
                     update={
+                        "material_name": material_details[line.id].name if material_details[line.id] else None,
+                        "unit_of_measure": material_details[line.id].unit_of_measure if material_details[line.id] else None,
                         "received_qty": received,
                         "pending_qty": max(line.quantity - received, Decimal(0)),
                         "total_amount": line.quantity * line.item_rate,
@@ -161,7 +166,7 @@ def po_outputs(db: Session, orders: list[PurchaseOrder]) -> list[s.POOut]:
     return result
 
 
-def purchase_orders(db: Session, p: ListParams) -> Page[s.POOut]:
+def purchase_orders(db: Session, p: ListParams, expected_only: bool = False) -> Page[s.POOut]:
     stmt = (
         select(PurchaseOrder)
         .join(Supplier, Supplier.id == PurchaseOrder.supplier_id)
@@ -175,7 +180,14 @@ def purchase_orders(db: Session, p: ListParams) -> Page[s.POOut]:
                 Job.job_number.ilike(f"%{p.q}%"),
             )
         )
-    rows, total = paginate(db, stmt, PurchaseOrder, p, {"po_number", "po_date", "status"})
+    if expected_only:
+        stmt = stmt.where(
+            PurchaseOrder.status.in_(("open", "partially_received")),
+            PurchaseOrder.delivery_date.is_not(None),
+        )
+        # Filter before pagination so totals and visible expected deliveries agree.
+        p = ListParams(page=p.page, page_size=p.page_size, q=p.q, sort="delivery_date:asc")
+    rows, total = paginate(db, stmt, PurchaseOrder, p, {"po_number", "po_date", "status", "delivery_date"})
     summary: dict[str, int | str] = {
         status: count
         for status, count in db.execute(
@@ -389,6 +401,7 @@ def production_jobs(
                 material_consumed=row.material_consumption[0].quantity
                 if len(row.material_consumption) == 1
                 else None,
+                material_consumption=row.material_consumption,
                 days_since_started=row.days_since_started,
             )
             for row in snapshot.all_jobs

@@ -26,7 +26,7 @@ import type {
   StockBalance,
   StockTransaction,
 } from "../../lib/types";
-import { date } from "../../lib/format";
+import { date, businessDate } from "../../lib/format";
 import { PageHeader } from "../../components/page-header";
 import { Button } from "../../components/ui/button";
 import { WorkspaceSummary } from "../../components/workspace-summary";
@@ -36,7 +36,7 @@ const emptyIn = {
   material_id: "",
   purchase_order_id: "",
   job_id: "",
-  txn_date: new Date().toISOString().slice(0, 10),
+  txn_date: businessDate(),
   received_qty: "",
   accepted_qty: "",
   rejected_qty: "0",
@@ -49,7 +49,7 @@ const emptyIn = {
 const emptyOut = {
   material_id: "",
   job_id: "",
-  txn_date: new Date().toISOString().slice(0, 10),
+  txn_date: businessDate(),
   issued_qty: "",
   received_by: "",
   issue_department: "production",
@@ -62,11 +62,11 @@ export default function StoresPage() {
   const [selectedTab, setTab] = useState<Tab>("overview");
   const tab = ["inward","outward"].includes(selectedTab) && !can("stores","create") ? "overview" : selectedTab;
   const [search, setSearch] = useState("");
-  const [inward, setInward] = useState(emptyIn);
-  const [outward, setOutward] = useState(emptyOut);
+  const [inward, setInward] = useState(() => ({ ...emptyIn, txn_date: businessDate() }));
+  const [outward, setOutward] = useState(() => ({ ...emptyOut, txn_date: businessDate() }));
   const [adjustment, setAdjustment] = useState({
     material_id: "",
-    txn_date: new Date().toISOString().slice(0, 10),
+    txn_date: businessDate(),
     adjustment_qty: "",
     reason: "",
   });
@@ -136,7 +136,7 @@ export default function StoresPage() {
         accepted_qty: accepted,
         rejected_qty: rejected,
       });
-      setInward(emptyIn);
+      setInward({ ...emptyIn, txn_date: businessDate() });
       setMessage("Material inward recorded.");
       await refresh();
     } catch (e) {
@@ -159,7 +159,7 @@ export default function StoresPage() {
         ...outward,
         issued_qty: Number(outward.issued_qty),
       });
-      setOutward(emptyOut);
+      setOutward({ ...emptyOut, txn_date: businessDate() });
       setMessage("Material issue recorded.");
       await refresh();
     } catch (e) {
@@ -181,7 +181,7 @@ export default function StoresPage() {
       });
       setAdjustment({
         material_id: "",
-        txn_date: new Date().toISOString().slice(0, 10),
+        txn_date: businessDate(),
         adjustment_qty: "",
         reason: "",
       });

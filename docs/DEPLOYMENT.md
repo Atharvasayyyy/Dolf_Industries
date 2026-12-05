@@ -1,5 +1,13 @@
 # Deployment
 
+## Production Supabase startup
+
+From the repository root, run `backend/.venv/Scripts/python.exe backend/scripts/start_production.py` (Windows), or the equivalent backend virtual-environment Python on Linux. The launcher validates that Auth, public browser credentials and the TLS database connection belong to the same Supabase project; checks migration readiness and private document storage; and builds/starts the `dolf-production` Docker Compose services.
+
+Use `--check` for read-only connection validation and `--build-only` to prepare images before stopping an existing development server. Ensure ports 5173 and 8000 are free before starting. The frontend is a built Caddy-served application, uses `/api/v1` through its backend proxy, and connects directly to production Supabase Auth. Its public build values come from `frontend/.env`; backend credentials come from `backend/.env`. Docker build contexts exclude environment files and development dependencies. No demo data is seeded.
+
+For IPv4-only Docker/VPS networks, use the project's Supabase **session pooler** on port 5432 with `sslmode=require`. Obtain its exact host/user from the Supabase dashboard; do not guess the region or project username. Keep all service credentials in the backend environment. This setup exposes the application on `http://localhost:5173`; publishing externally requires the existing Caddy domain/TLS profile and your hosting configuration.
+
 ## Upgrading an existing database
 
 1. Stop writes; take and test a custom-format `pg_dump` backup as described below. Never rely on a migration downgrade as a data backup.
@@ -49,8 +57,8 @@ FROM pg_default_acl;
 
 1. Create a Supabase project and disable public sign-ups in Authentication settings.
 2. Copy `backend/.env.example` to `backend/.env`; set the SQLAlchemy `DATABASE_URL`, Supabase URL, service-role key, JWT secret/JWKS settings and exact CORS origins. Copy `frontend/.env.example` to `frontend/.env` and set the public Supabase URL/key.
-3. Run `docker compose -f deploy/docker-compose.yml up --build`. The backend runs `alembic upgrade head` before serving; the frontend is available on port 5173.
-4. Create the first administrator with `docker compose -f deploy/docker-compose.yml exec backend python -m scripts.create_super_admin --email admin@example.com --password '<12+ characters>' --name 'Administrator'`.
+3. Run `docker compose --project-name dolf-production --env-file frontend/.env -f deploy/docker-compose.yml up --build`. The backend runs `alembic upgrade head` before serving; the frontend is available on port 5173.
+4. Create the first administrator with `docker compose --project-name dolf-production --env-file frontend/.env -f deploy/docker-compose.yml exec backend python -m scripts.create_super_admin --email admin@example.com --password '<12+ characters>' --name 'Administrator'`.
 5. For a public host, set `APP_DOMAIN`, put the production Caddy profile in front of the frontend, and persist Caddy's `data` and `config` volumes. Keep the service-role key backend-only.
 
 The local `test` compose profile supplies disposable PostgreSQL. Supabase Auth remains external, so local login requires a configured Supabase project.

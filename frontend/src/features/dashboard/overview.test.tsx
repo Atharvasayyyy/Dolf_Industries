@@ -121,7 +121,7 @@ beforeEach(() => {
     .mockReset()
     .mockImplementation(
       (module: string, action = "view") =>
-        ["jobs","production","stores"].includes(module) && action === "view",
+        ["jobs", "production", "stores"].includes(module) && action === "view",
     );
 });
 afterEach(() => {
@@ -234,8 +234,38 @@ test("filters are submitted to the server together and persist when selecting a 
   ).toBeInTheDocument();
 });
 
+test("overdue drill-down uses the server's daily overdue section and priorities deduplicate jobs", async () => {
+  const data = snapshot();
+  const late = {
+    ...jobs[1],
+    delivery_date: "2026-12-01",
+    production_blockers: ["Materials pending"],
+  };
+  data.delayed = 1;
+  data.delayed_jobs = section([late]);
+  data.orders_on_hand = section([late]);
+  data.unscheduled = section([late]);
+  mocks.api.mockResolvedValue(data);
+  renderPage("/?customer_id=client-1");
+  const priorities = await screen.findByRole("region", {
+    name: "Action required",
+  });
+  expect(within(priorities).getAllByRole("listitem")).toHaveLength(1);
+  expect(within(priorities).getByText("1 days overdue")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("link", { name: "Past delivery date: 1" }));
+  expect(screen.getByLabelText("Dashboard list")).toHaveValue("delayed_jobs");
+  expect(screen.getByLabelText("Current location")).toHaveTextContent(
+    "customer_id=client-1",
+  );
+  const table = screen.getByRole("region", { name: "Dashboard jobs" });
+  expect(within(table).getAllByRole("row")).toHaveLength(2);
+  expect(within(table).getByText(late.job_number)).toBeInTheDocument();
+});
+
 test("production list shows real stage progress, separate material units and no unauthorized job links", async () => {
-  mocks.can.mockImplementation((module:string)=>["production","stores"].includes(module));
+  mocks.can.mockImplementation((module: string) =>
+    ["production", "stores"].includes(module),
+  );
   renderPage("/?view=in_production");
   const table = await screen.findByRole("region", { name: "Dashboard jobs" });
   expect(within(table).getAllByRole("progressbar")[0]).toHaveAttribute(

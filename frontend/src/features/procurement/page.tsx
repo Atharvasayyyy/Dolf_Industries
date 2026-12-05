@@ -12,12 +12,21 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { Plus, Pencil, Eye, Trash2 } from "lucide-react";
 import { api, send } from "../../lib/api";
 import type { Job, Material, PurchaseOrder, Supplier, Page } from "../../lib/types";
-import { money, date } from "../../lib/format";
+import { money, date, businessDate, quantity } from "../../lib/format";
 import { PageHeader } from "../../components/page-header";
 import { Button } from "../../components/ui/button";
 import { WorkspaceSummary } from "../../components/workspace-summary";
 import { Modal } from "../../components/confirm-dialog";
 import { EntityForm, type Field } from "../../components/forms/entity-form";
+
+function orderQuantity(order: PurchaseOrder, field: 'pending_qty' | 'received_qty') {
+  const units = new Map<string, number>();
+  for (const item of order.items) {
+    const unit = item.unit_of_measure || 'unit unspecified';
+    units.set(unit, (units.get(unit) || 0) + Number(item[field] || 0));
+  }
+  return [...units].map(([unit, value]) => quantity(value, unit)).join(' / ') || quantity(0);
+}
 
 type Tab = "overview" | "suppliers" | "materials" | "orders";
 const supplierFields: Field[] = [
@@ -86,8 +95,8 @@ export default function ProcurementPage() {
     queryFn: () => api<Page<Material>>(`/materials?page=${page}&page_size=${size}&q=${encodeURIComponent(search)}`), enabled: can("stores"),
   });
   const ordersPage = useQuery({placeholderData:keepPreviousData,
-    queryKey: ["procurement-orders",page,size,search],
-    queryFn: () => api<Page<PurchaseOrder>>(`/purchase-orders?page=${page}&page_size=${size}&q=${encodeURIComponent(search)}`),
+    queryKey: ["procurement-orders",page,size,search,tab],
+    queryFn: () => api<Page<PurchaseOrder>>(`/purchase-orders?page=${page}&page_size=${size}&q=${encodeURIComponent(search)}${tab === "overview" ? "&expected_only=true" : ""}`),
   });
   const suppliers={...suppliersPage,data:suppliersPage.data?.items};
   const materials={...materialsPage,data:materialsPage.data?.items};
@@ -196,9 +205,9 @@ export default function ProcurementPage() {
             unavailable={!!orders.error}
             items={[
               {
-                label: "Total purchase orders",
+                label: "Expected purchase orders",
                 value: summary.total,
-                note: "Across procurement",
+                note: "Open orders with delivery dates",
                 featured: true,
               },
               { label: "Open", value: summary.open, note: "Awaiting receipt" },
@@ -206,11 +215,6 @@ export default function ProcurementPage() {
                 label: "Partially received",
                 value: summary.partial,
                 note: "Deliveries in progress",
-              },
-              {
-                label: "Pending value",
-                value: money(summary.pending),
-                note: "Value awaiting receipt",
               },
             ]}
           />
@@ -231,13 +235,12 @@ export default function ProcurementPage() {
                       <th>Job</th>
                       <th>Delivery date</th>
                       <th>Status</th>
-                      <th>Pending</th>
+                      <th>Pending quantity</th>
                     </tr>
                   </thead>
                   <tbody>
                     {(orders.data ?? [])
-                      .filter((x) => x.delivery_date)
-                      .slice(0, 10)
+
                       .map((x) => (
                         <tr key={x.id}>
                           <td>
@@ -252,7 +255,7 @@ export default function ProcurementPage() {
                           <td>{x.job_number ?? "General stock"}</td>
                           <td>{date(x.delivery_date)}</td>
                           <td>{x.status}</td>
-                          <td>{money(x.pending_quantity)}</td>
+                          <td>{orderQuantity(x, "pending_qty")}</td>
                         </tr>
                       ))}
                   </tbody>
@@ -387,7 +390,7 @@ export default function ProcurementPage() {
                   <th>Date</th>
                   <th>Delivery</th>
                   <th>Total</th>
-                  <th>Pending</th>
+                  <th>Pending quantity</th>
                   <th>Status</th>
                   <th />
                 </tr>
@@ -401,7 +404,7 @@ export default function ProcurementPage() {
                     <td>{date(x.po_date)}</td>
                     <td>{date(x.delivery_date)}</td>
                     <td>{money(x.total_amount)}</td>
-                    <td>{money(x.pending_quantity)}</td>
+                    <td>{orderQuantity(x, "pending_qty")}</td>
                     <td>{x.status}</td>
                     <td>
                       <Button
@@ -519,7 +522,7 @@ function PurchaseOrderModal({
 }) {
   const [v, setV] = useState({
     po_number: "",
-    po_date: new Date().toISOString().slice(0, 10),
+    po_date: businessDate(),
     supplier_id: "",
     job_id: "",
     delivery_date: "",
@@ -746,11 +749,11 @@ function PurchaseOrderDetail({
         </div>
         <div>
           <span className="muted text-xs">Received</span>
-          <strong className="block">{money(order.received_quantity)}</strong>
+          <strong className="block">{orderQuantity(order, "received_qty")}</strong>
         </div>
         <div>
           <span className="muted text-xs">Pending</span>
-          <strong className="block">{money(order.pending_quantity)}</strong>
+          <strong className="block">{orderQuantity(order, "pending_qty")}</strong>
         </div>
       </div>
       <TableScroll>
@@ -760,17 +763,17 @@ function PurchaseOrderDetail({
               <th>Item</th>
               <th>Ordered</th>
               <th>Received</th>
-              <th>Pending</th>
+              <th>Pending quantity</th>
               <th>Total</th>
             </tr>
           </thead>
           <tbody>
             {order.items.map((x) => (
               <tr key={x.id}>
-                <td>{x.item_description || x.material_id}</td>
-                <td>{x.quantity}</td>
-                <td>{x.received_qty}</td>
-                <td>{x.pending_qty}</td>
+                <td>{x.item_description || x.material_name || "Unspecified material"}</td>
+                <td>{quantity(x.quantity, x.unit_of_measure)}</td>
+                <td>{quantity(x.received_qty, x.unit_of_measure)}</td>
+                <td>{quantity(x.pending_qty, x.unit_of_measure)}</td>
                 <td>{money(x.total_amount)}</td>
               </tr>
             ))}

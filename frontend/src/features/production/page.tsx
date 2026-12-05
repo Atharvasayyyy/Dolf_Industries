@@ -20,7 +20,7 @@ import type {
   StockTransaction,
   Tag,
 } from "../../lib/types";
-import { date } from "../../lib/format";
+import { date, businessDate, quantity } from "../../lib/format";
 import { PageHeader } from "../../components/page-header";
 import { Button } from "../../components/ui/button";
 import { WorkspaceSummary } from "../../components/workspace-summary";
@@ -47,7 +47,7 @@ export default function ProductionPage() {
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [plan, setPlan] = useState(blankPlan);
   const [update, setUpdate] = useState({
-    update_date: new Date().toISOString().slice(0, 10),
+    update_date: businessDate(),
     stage_template_id: "",
     manufacturing_team: "",
     current_status: "in_production",
@@ -165,6 +165,8 @@ export default function ProductionPage() {
       await qc.invalidateQueries({
         queryKey: ["production-plan", selectedTag],
       });
+      await qc.invalidateQueries({ queryKey: ["production-stages", selectedTag] });
+      await qc.invalidateQueries({ queryKey: ["management-dashboard"] });
       await qc.invalidateQueries({ queryKey: ["production-rollups"] });
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Unable to save plan");
@@ -242,6 +244,7 @@ export default function ProductionPage() {
                   : "Completed",
           value: Number(rollupsPage.data?.summary?.[status] ?? 0),
           note: "View matching production jobs",
+          featured: board === "all" && status === "not_taken_up",
           selected: board === status,
           onSelect: () => {setBoard(status);setPage(1);},
         }))}
@@ -308,7 +311,7 @@ export default function ProductionPage() {
                   {r.current_stage ?? "No stage assigned"}
                 </p>
                 <p className="muted text-xs mt-2">
-                  {can("stores") && <>Material consumed: {r.material_consumed}</>} · Days since start:{" "}
+                  {can("stores") && <>Material issued: {r.material_consumption?.length ? r.material_consumption.map(item => quantity(item.quantity, item.unit)).join(" / ") : "No issues recorded"} &middot; </>}Days since start:{" "}
                   {r.days_since_started ?? "—"}
                 </p>
               </button>
@@ -568,6 +571,7 @@ function TagWorkspace({
       </fieldset>
       <section>
         <h3>Stages</h3>
+        <p className="muted text-sm mt-2">Stage progress is tracked separately from the production plan and commercial job status.</p>
         <div className="space-y-2 mt-3">
           {stages.map((stage) => (
             <div
@@ -603,6 +607,7 @@ function TagWorkspace({
       </section>
       {can("production","create") && <section>
         <h3>Daily production update</h3>
+        <p className="muted text-sm mt-2">Daily updates record shop-floor activity. Update the plan status separately when work moves to its next phase.</p>
         <div className="form-grid mt-3">
           <label className="field">
             <span>Update date</span>
@@ -682,7 +687,7 @@ function TagWorkspace({
         </Button>
       </section>}
       {can("stores") && <section>
-        <h3>Stores consumption</h3>
+        <h3>Material issued from stores</h3>
         <TableScroll>
           <table className="mt-3">
             <thead>
@@ -696,8 +701,8 @@ function TagWorkspace({
               {materials.map((x) => (
                 <tr key={x.id}>
                   <td>{date(x.txn_date)}</td>
-                  <td>{x.material_id}</td>
-                  <td>{x.issued_qty}</td>
+                  <td>{x.material_name || "Material name unavailable"}</td>
+                  <td>{quantity(x.issued_qty || 0, x.unit_of_measure)}</td>
                 </tr>
               ))}
             </tbody>

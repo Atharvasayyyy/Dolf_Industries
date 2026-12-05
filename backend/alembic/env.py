@@ -18,6 +18,14 @@ def run_migrations() -> None:
         with context.begin_transaction():
             context.run_migrations()
     else:
+        # Allow a deployment runner to keep preflight checks, write locks and
+        # the upgrade in one transaction on the same connection.
+        connection = config.attributes.get("connection")
+        if connection is not None:
+            context.configure(connection=connection, target_metadata=target_metadata)
+            with context.begin_transaction():
+                context.run_migrations()
+            return
         engine = create_engine(settings.database_url, poolclass=pool.NullPool)
         with engine.connect() as connection:
             context.configure(connection=connection, target_metadata=target_metadata)

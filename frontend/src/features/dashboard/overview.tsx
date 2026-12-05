@@ -1,3 +1,4 @@
+import { PriorityJobs } from "./priority-jobs";
 import { OrderValues } from "./order-values";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -12,6 +13,8 @@ import {
   Plus,
   RefreshCw,
   SlidersHorizontal,
+  AlertTriangle,
+  CalendarDays,
 } from "lucide-react";
 import { Pie, PieChart, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import { api } from "../../lib/api";
@@ -49,6 +52,7 @@ const labels: Record<string, string> = {
   due_next_month: "Due next month",
   due_after_next_month: "Due after next month",
   overdue: "Due before this month",
+  delayed_jobs: "Past delivery date",
   unscheduled: "Delivery not scheduled",
   not_taken_up: "Not taken up for production",
   planned: "Planned in production",
@@ -144,7 +148,11 @@ export default function Dashboard() {
     note?: string,
   ) {
     const Icon =
-      selection === "orders_on_hand"
+      selection === "delayed_jobs"
+        ? AlertTriangle
+        : selection === "due_this_month"
+          ? CalendarDays
+          : selection === "orders_on_hand"
         ? ClipboardList
         : selection === "active"
           ? Factory
@@ -154,7 +162,7 @@ export default function Dashboard() {
     return (
       <Link
         to={href(selection)}
-        className={`kpi-card dashboard-metric ${selection === "all" ? "dashboard-metric-featured" : ""}`}
+        className={`kpi-card dashboard-metric ${selection === "orders_on_hand" ? "dashboard-metric-featured" : ""}`}
         aria-label={`${label}: ${value}`}
       >
         <span className="dashboard-metric-label">
@@ -285,6 +293,10 @@ export default function Dashboard() {
             Clear filters
           </Button>
         </div>
+        <p className="muted text-sm mb-4">
+          Date filters apply to job delivery dates across every dashboard
+          figure.
+        </p>
         <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
           <label className="field">
             <span>Job number</span>
@@ -410,6 +422,18 @@ export default function Dashboard() {
               <Link to={href("hold")} aria-label={`Jobs on hold: ${d.hold}`}>
                 <strong>{d.hold}</strong> on hold
               </Link>
+              <Link
+                to={href("all")}
+                aria-label={`Total PO value: ${money(d.total_po_value)}`}
+              >
+                <strong>{money(d.total_po_value)}</strong> total PO value
+              </Link>
+              <Link
+                to={href("completed")}
+                aria-label={`Completed jobs: ${d.completed}`}
+              >
+                <strong>{d.completed}</strong> completed
+              </Link>
               {can("jobs") && (
                 <Link to="/jobs">
                   View jobs <ArrowUpRight size={13} />
@@ -421,19 +445,24 @@ export default function Dashboard() {
           <section className="dashboard-order-book" aria-label="Order summary">
             <div className="dashboard-kpi-grid">
               {metric(
-                "Total PO value",
-                money(d.total_po_value),
-                "all",
-                "Across all matching orders",
+                "Orders on hand",
+                money(d.orders_on_hand.value),
+                "orders_on_hand",
+                `${d.orders_on_hand.count} pending orders`,
               )}
               {metric(
-                "Orders on hand",
-                d.orders_on_hand.count,
-                "orders_on_hand",
-                `${money(d.orders_on_hand.value)} pending`,
+                "Past delivery date",
+                d.delayed,
+                "delayed_jobs",
+                "Pending orders due before today",
               )}
               {metric("Active jobs", d.active, "active")}
-              {metric("Completed jobs", d.completed, "completed")}
+              {metric(
+                "Due this month",
+                d.due_this_month.count,
+                "due_this_month",
+                `${money(d.due_this_month.value)} pending`,
+              )}
             </div>
             <p className="dashboard-footnote">
               Orders on hand exclude completed, cancelled and dispatched jobs.
@@ -448,15 +477,17 @@ export default function Dashboard() {
                 ? "Needs attention"
                 : "Operations checks"}
             </strong>
-            <span
+            <Link
+              to={href("delayed_jobs")}
               className={
                 d.delayed
                   ? "attention-item attention-overdue"
                   : "attention-item"
               }
             >
-              <strong>{d.delayed}</strong> past delivery date
-            </span>
+              <strong>{d.delayed}</strong> past delivery date{" "}
+              <ArrowUpRight size={13} />
+            </Link>
             <Link className="attention-item" to={href("hold")}>
               <strong>{d.hold}</strong> jobs on hold <ArrowUpRight size={13} />
             </Link>
@@ -465,6 +496,12 @@ export default function Dashboard() {
               <ArrowUpRight size={13} />
             </Link>
           </div>
+          <PriorityJobs
+            data={d}
+            canOpenJobs={can("jobs")}
+            canViewProduction={can("production")}
+            href={href}
+          />
           <div className="dashboard-insights-grid">
             <OrderValues
               jobs={d.all_jobs}
